@@ -28,6 +28,12 @@ class DirectUploadRequest(Request):
 
         Falls back to Werkzeug when no upload directory or filename is set.
         Basename normalization and resolved-parent checks reject path traversal.
+
+        Args:
+            total_content_length: Total HTTP request body length in bytes when known.
+            content_type: Multipart request Content-Type including its boundary.
+            filename: Name of the requested file or SVG artifact.
+            content_length: Length of the uploaded file part in bytes when known.
         """
         upload_dir_value = self.environ.get(UPLOAD_DIR_ENV_KEY)
         if not upload_dir_value or not filename:

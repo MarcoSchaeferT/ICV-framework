@@ -1,0 +1,80 @@
+tags:
+  - Molecular Structures Endpoints
+summary: Upload CSV score matrices for stored PDB structures
+description: >-
+  Streams one or more `.csv` files or flat `.zip` archives containing `.csv`
+  files into a request-scoped temporary directory, matches CSV filename stems
+  against stored `pdb_structures`, and schedules background validation and
+  `score_matrix` persistence. Poll `/api/uploadStatus?id=<upload_id>` for
+  progress and errors. Unmatched direct CSV files return 400; unmatched ZIP
+  members are skipped and reported in `unmatched_files`.
+consumes:
+  - multipart/form-data
+parameters:
+  - name: files
+    in: formData
+    description: One or more `.csv` files or flat `.zip` archives containing CSV score matrices.
+    required: true
+    type: file
+    collectionFormat: multi
+    example: score_matrices.zip
+responses:
+  200:
+    description: Score matrix files matched and background ingestion started
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            SUCCESS:
+              type: string
+              example: "Score matrix upload started"
+            upload_id:
+              type: string
+              example: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+            matched_files:
+              type: array
+              items:
+                type: string
+              example: ["1crn.csv"]
+            existing_files:
+              type: array
+              items:
+                type: string
+              example: ["1crn.csv"]
+            unmatched_files:
+              type: array
+              items:
+                type: string
+              example: []
+  400:
+    description: Missing files, unsupported format, invalid archive, or unmatched CSV targets
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+            unmatched_files:
+              type: array
+              items:
+                type: string
+  500:
+    description: Error finalizing uploaded files or inspecting matching structures
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+  503:
+    description: Database unavailable while inspecting matching PDB structures
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string

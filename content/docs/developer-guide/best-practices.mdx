@@ -25,7 +25,7 @@ Keep purely visual state local. Use `InterfaceContext` only for selections that 
 
 ## Extend the supported map path
 
-Use the existing Leaflet map components for standard 2D Vis. Interfaces. D3 supplies overlays and charts; `useWebGLGridLayer` renders spatial grids and country polygons on a canvas inside the Leaflet map. Keep map pointer movement out of React context on every event and clean up listeners and overlays on unmount. See [Architecture](./architecture#frontend-ownership).
+Use the existing Leaflet map components for standard 2D Vis. Interfaces. D3 supplies overlays and charts; `useDeckGridLayer` renders spatial grids and country polygons via deck.gl (WebGL2) with an automatic Canvas 2D fallback on a canvas inside the Leaflet map. Keep map pointer movement out of React context on every event and clean up listeners and overlays on unmount. See [Architecture](./architecture#frontend-ownership).
 
 ## Preserve visualization meaning
 

@@ -27,8 +27,8 @@ class CreateTableConsoleEncodingTests(unittest.TestCase):
             patch.object(create_table_module, "loadMetadata", return_value={}),
             patch.object(
                 create_table_module,
-                "stream_csv_rows",
-                return_value=[({"value": "42"}, 2)],
+                "stream_csv_records",
+                return_value=[(["42"], 2)],
             ),
             redirect_stdout(windows_stdout),
         ):
@@ -53,8 +53,8 @@ class CreateTableConsoleEncodingTests(unittest.TestCase):
                 ),
                 patch.object(
                     create_table_module,
-                    "stream_csv_rows",
-                    return_value=[({"x": "", "value": "42"}, 2)],
+                    "stream_csv_records",
+                    return_value=[(["42"], 2)],
                 ),
             ):
                 inferred = create_table_module.infer_column_types(data)

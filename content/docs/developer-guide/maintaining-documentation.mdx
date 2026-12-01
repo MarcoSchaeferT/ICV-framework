@@ -79,6 +79,21 @@ See `messages/markdown/cheatSheet.mdx` and the paired `fullDocu_en.mdx` and `ful
 
 `npm run docs:lint` can be run separately while editing prose. It checks frontmatter, relative page and anchor targets in Markdown links and `href` attributes, and `meta.json` navigation for hand-written pages. It does not compile MDX; use `npx next build` when a change needs a full portal compilation check.
 
+## Inline API documentation rules
+
+### TypeScript (TSDoc)
+
+- Document observable contracts on declarations re-exported by `src/framework/index.ts` (units, coordinate order, nullable/sentinel values, mutation, network/cache effects, and failure behavior). Keep internal helpers concise unless they encode a contract needed to maintain a public export.
+- Use standard TSDoc tags (`@remarks`, `@param`, `@returns`, `@typeParam`, `@example`, `@see`, `@deprecated`). Prefer `@defaultValue` for optional properties; never document a default the signature or implementation does not provide.
+- Make copyable examples self-contained: hand-written app examples import from each symbol's owning module, while TypeDoc symbol examples may import from `@/framework` to demonstrate barrel exports. Avoid cycles through the barrel, include required React context, and verify imports/types manually (the TypeDoc example checker parses syntax only).
+
+### Python docstrings and Flasgger YAML
+
+- Use Google-style docstring sections (`Args:`, `Query Parameters:`, `Returns:`, `Yields:`, `Raises:`, `Example:`) consistently on public classes, Pydantic models, route handlers, nontrivial functions, and contract-encoding private helpers. Do not mix NumPy-style (`Parameters / ----------`) and Google-style docstrings.
+- Give every parameter and schema field rendered in the generated Fumadocs `<TypeTable>` a meaningful description at its source. Document only real runtime defaults (`Field(default=...)`, function signature, or YAML `default`); describe conditional omission behavior instead of inventing a default.
+- Explain units, coordinate order, nullable/sentinel values, parallel array ordering, error payloads, storage/cache/Redis/file side effects, and Gunicorn worker/thread implications. Include small executable `Example:` blocks with realistic public-health data for schema-like classes and response formats.
+- Keep `backend/API_docs/*.yml` aligned with Flask route decorators and response construction instead of duplicating full HTTP schemas in docstrings. Flasgger is configured with `swagger: "2.0"` (`uiversion: 2` in `backend/index.py`), while existing YAML files use a hybrid Swagger 2.0 / OpenAPI 3.0 style parsed by `scripts/generate-python-api-docs.py`—match neighboring YAML files, provide concrete valid examples for non-obvious formats/sentinels (such as `YYYY-MM-DD`, `en`/`de`, or `limit=-1`), and match the implemented API names/spellings rather than renaming them in docs alone.
+
 ## Add a hand-written page
 
 1. Add the MDX file below the appropriate audience folder with a concise `title` and `description` in frontmatter.

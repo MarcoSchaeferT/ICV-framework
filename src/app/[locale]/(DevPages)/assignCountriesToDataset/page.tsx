@@ -1,7 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiRoutes } from "@/app/api_routes";
+import {
+  clearDataCache,
+  fetchJSONWithCache,
+  useGetJSONData,
+} from "@/app/hooks/useFetchAndCache";
 
 /** Returns the development utility for assigning dataset geometries to country boundaries. */
 export default function AssignCountriesPage() {
@@ -24,67 +29,88 @@ export default function AssignCountriesPage() {
     updatedRows?: number;
   }
 
-  // ── Eligible tables (those with a geometry column like geo_pos) ────
-  const [eligibleTables, setEligibleTables] = useState<TableInfo[]>([]);
-  const [isLoadingTables, setIsLoadingTables] = useState(true);
+  // ── Eligible tables (those with a geometry column) ────
+  const [reloadKey, setReloadKey] = useState(0);
+  const [checkedTables, setCheckedTables] = useState<{ key: string; tables: TableInfo[] } | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueItem[]>([]);
 
-  const loadEligibleTables = async (signal?: AbortSignal) => {
-    setIsLoadingTables(true);
-    try {
-      // 1. Fetch all relations
-      const listRes = await fetch(apiRoutes.GET_LIST_OF_DATASETS, { signal });
-      const listData = await listRes.json();
-      if (!listRes.ok || !listData || typeof listData !== "object") {
-        throw new Error(listData?.error || `HTTP ${listRes.status}`);
-      }
-      const allNames: string[] = Object.keys(listData).filter(
-        (n) => n !== "User" && n !== "Test" && !n.startsWith("column_metadata_")
-      );
+  const [isLoadingRelations, rawRelations] = useGetJSONData(
+    apiRoutes.GET_LIST_OF_DATASETS,
+    true,
+    reloadKey,
+  );
 
-      // 2. For each relation, check if it has a geometry column
-      const checks = await Promise.all(
-        allNames.map(async (name) => {
-          try {
-            const colRes = await fetch(
-              apiRoutes.fetchDbColumnNames({ relationName: name }),
-              { signal }
-            );
-            const cols = (await colRes.json()) as string[];
-            if (!colRes.ok || !Array.isArray(cols)) {
-              return null;
-            }
-            // Keep tables that have geo_pos or geometry column
-            const hasGeometry = cols.some((c) => c === "geometry");
-            const hasIsoA3 = cols.some((c) => c === "iso_a3");
-            return hasGeometry ? { name, hasIsoA3 } : null;
-          } catch {
-            return null;
-          }
-        })
-      );
-
-      const filtered = (checks.filter(Boolean) as TableInfo[]).sort((a, b) =>
-        a.name.localeCompare(b.name)
-      );
-      setEligibleTables(filtered);
-    } catch (err: any) {
-      if (err.name !== "AbortError") {
-        console.error("Failed to load eligible tables:", err);
-      }
-    } finally {
-      setIsLoadingTables(false);
+  const relationNames = useMemo(() => {
+    if (
+      isLoadingRelations ||
+      !rawRelations ||
+      typeof rawRelations !== "object" ||
+      Array.isArray(rawRelations) ||
+      rawRelations.error
+    ) {
+      return [];
     }
-  };
+    return Object.keys(rawRelations).filter(
+      (n) => n !== "User" && n !== "Test" && !n.startsWith("column_metadata_"),
+    );
+  }, [isLoadingRelations, rawRelations]);
+
+  const checkKey = `${reloadKey}:${relationNames.join(",")}`;
 
   useEffect(() => {
+    if (isLoadingRelations || relationNames.length === 0) return;
+
     const controller = new AbortController();
-    loadEligibleTables(controller.signal);
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const checks = await Promise.all(
+          relationNames.map(async (name) => {
+            const cols = await fetchJSONWithCache(
+              apiRoutes.fetchDbColumnNames({ relationName: name }),
+              controller.signal,
+            );
+            if (!Array.isArray(cols)) {
+              return null;
+            }
+            const colNames = cols as unknown as string[];
+            const hasGeometry = colNames.some((c) => c === "geometry");
+            const hasIsoA3 = colNames.some((c) => c === "iso_a3");
+            return hasGeometry ? { name, hasIsoA3 } : null;
+          }),
+        );
+
+        if (!cancelled && !controller.signal.aborted) {
+          const filtered = (checks.filter(Boolean) as TableInfo[]).sort((a, b) =>
+            a.name.localeCompare(b.name),
+          );
+          setCheckedTables({ key: checkKey, tables: filtered });
+        }
+      } catch (err: unknown) {
+        if (!cancelled && !(err instanceof Error && err.name === "AbortError")) {
+          console.error("Failed to load eligible tables:", err);
+          setCheckedTables({ key: checkKey, tables: [] });
+        }
+      }
+    })();
+
     return () => {
+      cancelled = true;
       controller.abort();
     };
-  }, []);
+  }, [isLoadingRelations, relationNames, checkKey]);
+
+  const isLoadingTables =
+    isLoadingRelations ||
+    (relationNames.length > 0 && checkedTables?.key !== checkKey);
+  const eligibleTables =
+    relationNames.length === 0
+      ? []
+      : checkedTables?.key === checkKey
+        ? checkedTables.tables
+        : [];
 
   const handleProcess = async () => {
     if (!tableName.trim()) return;
@@ -198,8 +224,9 @@ export default function AssignCountriesPage() {
         data: tablesToProcess.length === 1 ? resultsList[0].data : resultsList,
       });
 
-      // Reload tables to refresh their state
-      await loadEligibleTables();
+      // Evict cached relation/column/query entries and reload table state
+      clearDataCache();
+      setReloadKey((prev) => prev + 1);
 
       if (tableName === "all_missing_iso_a3") {
         setTableName("");

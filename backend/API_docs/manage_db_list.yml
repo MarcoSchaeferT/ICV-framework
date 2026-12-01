@@ -4,7 +4,8 @@ summary: List user-managed database relations
 description: >-
   Returns public PostgreSQL regular and partitioned tables that are not in
   `PROTECTED_TABLES` (`User`, `Test`, `column_metadata_en`,
-  `column_metadata_de`), along with their estimated or counted `row_count`.
+  `column_metadata_de`) and private upload staging relations, along with
+  their estimated or counted `row_count`.
 responses:
   200:
     description: Array of unprotected relation summaries ordered by `table_name`.
@@ -21,3 +22,12 @@ responses:
               row_count:
                 type: integer
                 example: 1450
+  503:
+    description: Database unavailable while listing relations.
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string

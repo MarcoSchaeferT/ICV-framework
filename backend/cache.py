@@ -49,7 +49,11 @@ _REDIS_RETRY_SECONDS = 30.0
 
 
 def _epoch_key(scope: str) -> str:
-    """Return the Redis invalidation-counter key for a cache scope."""
+    """Return the Redis invalidation-counter key for a cache scope.
+
+    Args:
+        scope: Relation or logical scope whose cache entries are invalidated together.
+    """
     return _EPOCH_KEY_PREFIX + scope
 
 
@@ -58,7 +62,12 @@ def _epoch_key(scope: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _deep_getsizeof(obj: Any, _seen: Optional[set] = None) -> int:
-    """Recursively approximate the memory size of *obj* in bytes."""
+    """Recursively approximate the memory size of *obj* in bytes.
+
+    Args:
+        obj: Python object whose recursive memory size is estimated.
+        _seen: Object IDs already counted, preventing recursive double counting.
+    """
     if _seen is None:
         _seen = set()
 
@@ -116,7 +125,14 @@ class _CacheEntry:
         scopes: tuple,
         epochs: Optional[tuple],
     ):
-        """Record the cached value and scope epochs observed at insertion."""
+        """Record the cached value and scope epochs observed at insertion.
+
+        Args:
+            value: Value to normalize or serialize for this operation.
+            size_bytes: Estimated size of the cached value in bytes.
+            scopes: Relation or logical scopes associated with one cached response.
+            epochs: Redis invalidation counters captured for the entry's scopes, or ``None`` when unavailable.
+        """
         self.value = value
         self.created_at = time.monotonic()
         self.size_bytes = size_bytes
@@ -151,7 +167,13 @@ class ResponseCache:
         max_bytes: int = DEFAULT_CACHE_MAX_BYTES,
         ttl_seconds: float = 86_400,       # 24 hours
     ):
-        """Initialize the process-local store and lazy Redis invalidation client."""
+        """Initialize the process-local store and lazy Redis invalidation client.
+
+        Args:
+            max_entries: Maximum number of responses stored per worker.
+            max_bytes: Maximum cached payload size in bytes per worker.
+            ttl_seconds: Time-to-live of each cache entry in seconds.
+        """
         self._max_entries = max_entries
         self._max_bytes = max_bytes
         self._ttl = ttl_seconds
@@ -192,7 +214,11 @@ class ResponseCache:
         return self._redis_client
 
     def _redis_failed(self, err: Exception) -> None:
-        """Pause cross-worker invalidation checks after a Redis failure."""
+        """Pause cross-worker invalidation checks after a Redis failure.
+
+        Args:
+            err: Exception raised by the failed Redis operation.
+        """
         if not self._warned:
             self._warned = True
             print(
@@ -202,28 +228,77 @@ class ResponseCache:
             )
         self._redis_down_until = time.monotonic() + _REDIS_RETRY_SECONDS
 
-    def _current_epochs(self, scopes: tuple) -> Optional[tuple]:
-        """Fetch the current epoch for each scope (missing key = 0).
+    @staticmethod
+    def _initial_epoch_seed() -> int:
+        """Return a positive millisecond epoch seed for newly initialized Redis scope keys."""
+        return max(1, int(time.time() * 1000))
 
-        Returns None when Redis is unreachable (fail open). Never called
-        while holding self._lock, so a slow Redis cannot serialize all
+    def _current_epochs(
+        self,
+        scopes: tuple,
+        *,
+        initialize_missing: bool = False,
+    ) -> Optional[tuple]:
+        """Fetch the current epoch for each scope.
+
+        When ``initialize_missing`` is ``True`` (used during ``set()``), any
+        absent scope key in Redis is atomically initialized via ``SETNX`` to a
+        positive millisecond timestamp seed and read back so every stored epoch
+        is ``>= 1``. When ``initialize_missing`` is ``False`` (used during
+        ``get()``), absent or LRU-evicted keys map to ``0``, which mismatches
+        any stored positive epoch and forces a safe cache miss.
+
+        Returns ``None`` when Redis is unreachable (fail open). Never called
+        while holding ``self._lock``, so a slow Redis cannot serialize all
         handler threads.
+
+        Args:
+            scopes: Relation or logical scopes associated with one cached response.
+            initialize_missing: Initialize missing Redis scope keys with ``SETNX`` when ``True``.
         """
         if time.monotonic() < self._redis_down_until:
             return None
         try:
-            values = self._redis().mget([_epoch_key(s) for s in scopes])
+            client = self._redis()
+            keys = [_epoch_key(s) for s in scopes]
+            values = client.mget(keys)
+            if initialize_missing and any(v is None for v in values):
+                seed = self._initial_epoch_seed()
+                pipe = client.pipeline(transaction=False)
+                missing_indices: list[int] = []
+                for idx, val in enumerate(values):
+                    if val is None:
+                        missing_indices.append(idx)
+                        pipe.setnx(keys[idx], seed)
+                        pipe.get(keys[idx])
+                pipe_results = pipe.execute()
+                resolved = list(values)
+                for offset, idx in enumerate(missing_indices):
+                    fetched = pipe_results[offset * 2 + 1]
+                    resolved[idx] = fetched if fetched is not None else seed
+                values = resolved
             return tuple(int(v) if v is not None else 0 for v in values)
         except (redis.RedisError, OSError, ValueError) as e:
             self._redis_failed(e)
             return None
 
     def _bump_epoch(self, scope: str) -> None:
-        """Increment a scope's epoch so every worker drops entries tagged with it."""
+        """Increment a scope's epoch so every worker drops entries tagged with it.
+
+        Initializes missing or evicted keys with a positive timestamp seed first
+        so post-eviction increments cannot collide with earlier small integers.
+
+        Args:
+            scope: Relation or logical scope whose cache entries are invalidated together.
+        """
         if time.monotonic() < self._redis_down_until:
             return
         try:
-            self._redis().incr(_epoch_key(scope))
+            key = _epoch_key(scope)
+            pipe = self._redis().pipeline(transaction=False)
+            pipe.setnx(key, self._initial_epoch_seed())
+            pipe.incr(key)
+            pipe.execute()
         except (redis.RedisError, OSError) as e:
             self._redis_failed(e)
 
@@ -292,7 +367,7 @@ class ResponseCache:
                 serialized a response avoid the recursive object-graph walk.
         """
         entry_scopes = (_GLOBAL_SCOPE, *scopes)
-        epochs = self._current_epochs(entry_scopes)
+        epochs = self._current_epochs(entry_scopes, initialize_missing=True)
         size = max(0, int(size_bytes)) if size_bytes is not None else _deep_getsizeof(value)
         with self._lock:
             # If key already cached, evict old entry first
@@ -380,7 +455,11 @@ class ResponseCache:
     # ------------------------------------------------------------------
 
     def _evict(self, key: str) -> None:
-        """Remove one local entry and subtract its estimated byte size."""
+        """Remove one local entry and subtract its estimated byte size.
+
+        Args:
+            key: Deterministic key identifying one cached response.
+        """
         entry = self._store.pop(key, None)
         if entry is not None:
             self._current_bytes -= entry.size_bytes

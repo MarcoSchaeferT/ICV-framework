@@ -7,7 +7,7 @@ title: DataTable
 
 ***
 
-> **DataTable**(`props`): `Element`
+> **DataTable**(`input`): `Element`
 
 Renders a searchable, sortable, and paginated data table backed by a database relation.
 
@@ -16,11 +16,11 @@ aligns numeric feature values with localized physical units from [alignFeature\_
 
 ## Parameters
 
-### props
+### input
 
-[`DataTableProps`](../interfaces/DataTableProps)
+[`DataTableComponentProps`](../type-aliases/DataTableComponentProps)
 
-Relation, card, and optional linked-selection settings defined in [dataTableComponentT](../interfaces/DataTableProps).
+Relation, card, and optional linked-selection settings defined in [DataTableProps](DataTableProps), passed directly or via `tableProps` / `props`.
 
 ## Returns
 
@@ -35,26 +35,18 @@ automatically switches to the page containing that record and scrolls the row in
 
 ## See
 
- - [dataTableComponentT](../interfaces/DataTableProps) for configuration options.
+ - [DataTableProps](DataTableProps) for configuration options.
  - [dataTableFeatures](../variables/dataTableFeatures) for the registered TanStack Table feature bundle.
 
 ## Example
 
 ```tsx
-import { CardPropsClass, DataTable } from "@/framework";
+import { DataTable, DataTableProps } from "@/framework";
 
-const cardProps = CardPropsClass(
-  "surveillance-table",
-  "Dengue Surveillance Records",
-  "Click a row to inspect regional observations",
-  "Source: ECDC / WHO",
-);
+const tableProps = DataTableProps("dengue_serotypes");
+tableProps.selectedRowColumn = "country";
+tableProps.selectedRowValue = "Brazil";
+tableProps.onClickEvent = (row, rowKey) => console.log(rowKey, row.original);
 
-<DataTable
-  relationName="dengue_serotypes"
-  cardProps={cardProps}
-  selectedRowColumn="country"
-  selectedRowValue="Brazil"
-  onClickEvent={(row, rowKey) => console.log(rowKey, row.original)}
-/>
+<DataTable tableProps={tableProps} />
 ```

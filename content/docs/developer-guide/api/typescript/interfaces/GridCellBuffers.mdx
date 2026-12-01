@@ -1,0 +1,71 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: GridCellBuffers
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Packed binary grid-cell geometry shared by deck.gl `SolidPolygonLayer` and the Canvas 2D fallback.
+
+## Remarks
+
+Every accepted cell produces four `[lng, lat]` vertices (8 floats), six triangle
+indices (`[0, 1, 2, 0, 2, 3]`), and one scalar feature value.
+
+## Properties
+
+### cellCount
+
+> **cellCount**: `number`
+
+Number of valid finite-valued cells.
+
+***
+
+### startIndices
+
+> **startIndices**: `Uint32Array`
+
+Polygon vertex start offsets (`length = cellCount + 1`).
+
+***
+
+### positions
+
+> **positions**: `Float32Array`
+
+Packed `[lng, lat]` vertex coordinates (`length = cellCount * 8`).
+
+***
+
+### indices
+
+> **indices**: `Uint32Array`
+
+Packed triangle indices (`length = cellCount * 6`).
+
+***
+
+### values
+
+> **values**: `Float32Array`
+
+Scalar feature value per cell (`length = cellCount`).
+
+***
+
+### minValue
+
+> **minValue**: `number`
+
+Minimum finite value across all accepted cells.
+
+***
+
+### maxValue
+
+> **maxValue**: `number`
+
+Maximum finite value across all accepted cells.

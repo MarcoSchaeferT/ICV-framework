@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import * as d3 from 'd3';
+import 'd3-transition';
 
 /**
  * Parameters for the {@link useMapTransition} hook.
@@ -16,7 +17,6 @@ import * as d3 from 'd3';
  *   },
  *   latitude: 52.52,
  *   longitude: 13.405,
- *   zoom: 6,
  *   duration: 1800,
  *   updateCoordinates: () => undefined,
  * };
@@ -27,7 +27,7 @@ export interface UseMapTransitionParams {
     map: L.Map | null;
     /** Imported Leaflet module instance */
     L: typeof import('leaflet') | null;
-    /** Flag to enable or bypass animated fly-to transitions */
+    /** Flag to enable or bypass animated coordinate transitions */
     isEnabled: boolean;
     /** GeoJSON selection feature triggering the transition upon change */
     selectionObj: { geometry: GeoJSON.Geometry; properties: Record<string, any> };
@@ -35,32 +35,25 @@ export interface UseMapTransitionParams {
     latitude: number;
     /** Current map viewport longitude in degrees */
     longitude: number;
-    /** Current map zoom level */
-    zoom: number;
     /** Transition animation duration in milliseconds (e.g. 1800 ms) */
     duration: number;
-    /** Callback updating React coordinate state on each tween frame */
+    /** Callback synchronizing final React coordinate state when the transition completes */
     updateCoordinates: (lat: number, lng: number, zoom: number) => void;
     /** Optional custom resolver returning the target center point for non-standard geometries */
     resolveCenter?: (selectionObj: any) => { lat: number; lng: number } | null;
-    /** Optional hook triggered when transition starts (sets tile transition guards) */
+    /** Optional hook triggered when transition starts (sets transition guards) */
     onTransitionStart?: () => void;
-    /** Optional hook triggered when transition completes (fires clean tile redraws) */
+    /** Optional hook triggered when transition completes */
     onTransitionEnd?: () => void;
 }
 
 /**
- * Animates camera `flyTo` spatial transitions using D3 interpolators and parabolic zoom curves.
+ * Animates map coordinate transitions using a parabolic bell-curve velocity profile.
  *
- * Linearly interpolates latitude and longitude coordinates while applying a parabolic easing curve
- * to zoom out at the animation midpoint and zoom back in at the target location.
+ * Accelerates smoothly from rest, reaches peak flight speed at the midpoint of the trajectory,
+ * and brakes smoothly to a stop at the target coordinates without altering the map zoom level.
  *
  * @param params - Configuration including map instance, selection object, duration, and transition callbacks.
- *
- * @remarks
- * Smooth camera movement across continental scale datasets requires continuous frame updates.
- * To prevent 60 fps main-thread tile redraw stalls during the tween, `onTransitionStart` sets `isTransitioningRef.current = true`
- * to return blank canvas tiles. A single clean redraw fires inside `onTransitionEnd`.
  *
  * @example
  * ```tsx
@@ -71,11 +64,10 @@ export interface UseMapTransitionParams {
  *   selectionObj: countryFeature,
  *   latitude: 9.7,
  *   longitude: 52.0,
- *   zoom: 2,
  *   duration: 1800,
  *   updateCoordinates: (lat, lng, z) => setCoords({ lat, lng, zoom: z }),
  *   onTransitionStart: () => { gridTransitionRef.current = true; },
- *   onTransitionEnd: () => { gridTransitionRef.current = false; layer.redraw(); },
+ *   onTransitionEnd: () => { gridTransitionRef.current = false; },
  * });
  * ```
  */
@@ -86,7 +78,6 @@ export function useMapTransition({
     selectionObj,
     latitude,
     longitude,
-    zoom,
     duration,
     updateCoordinates,
     resolveCenter,
@@ -94,14 +85,15 @@ export function useMapTransition({
     onTransitionEnd,
 }: UseMapTransitionParams): void {
     useEffect(() => {
-        if (!map || !isEnabled) return;
+        if (!map || !isEnabled || !selectionObj) return;
 
         let curCenter: { lat: number; lng: number } | null = null;
 
         // Use custom resolver if provided, otherwise fall back to L.geoJSON bounds
         if (resolveCenter) {
             curCenter = resolveCenter(selectionObj);
-        } else if (L) {
+        }
+        if (!curCenter && L && selectionObj?.properties?.name !== '') {
             const geometry = selectionObj.geometry;
             if (geometry?.type === 'Polygon' || geometry?.type === 'MultiPolygon') {
                 curCenter = L.geoJSON(geometry as any).getBounds().getCenter();
@@ -110,35 +102,118 @@ export function useMapTransition({
 
         if (!curCenter || curCenter.lat === undefined || curCenter.lng === undefined) return;
 
-        const svg = d3.select(map.getContainer()).select('svg');
-        const interpolateLat = d3.interpolate(latitude, curCenter.lat);
-        const interpolateLong = d3.interpolate(longitude, curCenter.lng);
-        const interpolateZoom = d3.interpolate(zoom, zoom * 0.6);
+        // Read live starting coordinates directly from Leaflet to avoid a frame-0 snap
+        // if the map was panned or a previous transition was interrupted.
+        const startCenter = map.getCenter();
+        const startLat = Number.isFinite(startCenter.lat) ? startCenter.lat : latitude;
+        const startLng = Number.isFinite(startCenter.lng) ? startCenter.lng : longitude;
 
-        svg.transition()
-            .duration(duration)
+        const targetLat = curCenter.lat;
+        const targetLng = curCenter.lng;
+        const angularDistance = Math.hypot(targetLat - startLat, targetLng - startLng);
+
+        // Skip animation if the camera is already at the target position
+        if (angularDistance < 0.01) return;
+
+        // Scale duration adaptively with flight distance so short hops feel snappy
+        // while cross-continental flights use the full configured duration.
+        const distanceFactor = Math.min(1, Math.max(0.35, angularDistance / 90));
+        const effectiveDuration = Math.round(duration * distanceFactor);
+
+        const container = map.getContainer();
+        const target =
+            container.querySelector<HTMLCanvasElement>('canvas.deck-grid-layer-canvas') ??
+            container.querySelector<HTMLCanvasElement>('canvas') ??
+            container;
+        const canvas = d3.select(target);
+        const interpolateLat = d3.interpolateNumber(startLat, targetLat);
+        const interpolateLong = d3.interpolateNumber(startLng, targetLng);
+
+        let isTransitionActive = false;
+
+        const finishTransition = (finalLat: number, finalLng: number) => {
+            if (!isTransitionActive) return;
+            isTransitionActive = false;
+            onTransitionEnd?.();
+            updateCoordinates(finalLat, finalLng, map.getZoom());
+        };
+
+        // Allow direct user gestures (wheel/drag/touch) to interrupt the camera flight cleanly
+        const handleUserInterrupt = () => {
+            if (!isTransitionActive) return;
+            canvas.interrupt();
+            const current = map.getCenter();
+            finishTransition(current.lat, current.lng);
+        };
+
+        container.addEventListener('wheel', handleUserInterrupt, { passive: true });
+        container.addEventListener('pointerdown', handleUserInterrupt, { passive: true });
+        container.addEventListener('touchstart', handleUserInterrupt, { passive: true });
+
+        canvas
+            .interrupt()
+            .transition()
+            .duration(effectiveDuration)
+            .ease(d3.easeLinear)
             .on('start', () => {
+                isTransitionActive = true;
                 onTransitionStart?.();
             })
-            .on('end', () => {
-                onTransitionEnd?.();
+            .on('interrupt', () => {
+                if (!isTransitionActive) return;
+                const current = map.getCenter();
+                finishTransition(current.lat, current.lng);
             })
-            .tween('coordinates', () => (t) => {
-                // Parabolic easing: zoom out at midpoint, zoom back in
-                const prarbT = (x: number): number => x * x;
-                const tnew = 1 - prarbT(t * 2 - 1.0);
+            .on('end', () => {
+                finishTransition(targetLat, targetLng);
+            })
+            .tween('coordinates', () => {
+                // Gaussian bell curve centered at t = 0.5 for instantaneous coordinate flight speed:
+                // gaussT(0) = 0 (accelerate smoothly from rest)
+                // gaussT(0.5) = 1 (peak flight speed at midpoint)
+                // gaussT(1) = 0 (brake smoothly to target)
+                const width = 0.06;
+                const edgeOffset = Math.exp(-0.25 / width);
+                const gaussT = (x: number): number =>
+                    Math.max(0, Math.exp(-((x - 0.5) * (x - 0.5)) / width) - edgeOffset);
 
-                let newZoom: number;
-                if (zoom > 0.1) {
-                    newZoom = zoom; // Don't animate zoom for low zoom levels
-                } else {
-                    newZoom = interpolateZoom(tnew);
+                // Precompute normalized cumulative integral of gaussT(x) over [0, 1]:
+                // coordProgress(t) = ∫_0^t gaussT(u) du / ∫_0^1 gaussT(u) du
+                const SAMPLES = 200;
+                const cumulative = new Float64Array(SAMPLES + 1);
+                for (let i = 1; i <= SAMPLES; i++) {
+                    const u0 = (i - 1) / SAMPLES;
+                    const u1 = i / SAMPLES;
+                    const uMid = (u0 + u1) * 0.5;
+                    cumulative[i] =
+                        cumulative[i - 1] +
+                        ((u1 - u0) / 6) * (gaussT(u0) + 4 * gaussT(uMid) + gaussT(u1));
                 }
+                const totalArea = cumulative[SAMPLES] || 1;
 
-                const newLat = interpolateLat(t);
-                const newLong = interpolateLong(t);
-                updateCoordinates(newLat, newLong, newZoom);
+                return (t: number) => {
+                    const clampedT = Math.max(0, Math.min(1, t));
+                    const scaled = clampedT * SAMPLES;
+                    const idx = Math.min(SAMPLES - 1, Math.floor(scaled));
+                    const frac = scaled - idx;
+                    const coordProgress =
+                        (cumulative[idx] + frac * (cumulative[idx + 1] - cumulative[idx])) /
+                        totalArea;
+
+                    const newLat = interpolateLat(coordProgress);
+                    const newLong = interpolateLong(coordProgress);
+
+                    // Pan coordinates directly without touching zoom level
+                    map.panTo([newLat, newLong], { animate: false });
+                };
             });
+
+        return () => {
+            container.removeEventListener('wheel', handleUserInterrupt);
+            container.removeEventListener('pointerdown', handleUserInterrupt);
+            container.removeEventListener('touchstart', handleUserInterrupt);
+            canvas.interrupt();
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectionObj]);
 }

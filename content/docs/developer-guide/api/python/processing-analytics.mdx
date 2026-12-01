@@ -26,7 +26,7 @@ params = AssignCountriesParams(tableName="observations", reprocessAll=False)
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"tableName": {"type": "RelationName", "required": true}, "reprocessAll": {"type": "bool", "required": false, "default": "Field(default=False, strict=True, description='Whether to reprocess already assigned rows.')"}}} />
+<TypeTable type={{"tableName": {"type": "RelationName", "required": true, "description": "PostgreSQL relation whose geometry rows receive country data."}, "reprocessAll": {"type": "bool", "required": false, "description": "When true, revisit rows with an existing assignment; defaults to false.", "default": "False"}}} />
 
 <ShowCovGuard>
 
@@ -51,7 +51,7 @@ targetDate="2022-06-01",
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"sourceTable": {"type": "RelationName", "required": false, "default": "'aktuell_deutschland_sarscov2_infektionen'"}, "targetTable": {"type": "Optional[RelationName]", "required": false, "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "default": "None"}}} />
+<TypeTable type={{"sourceTable": {"type": "RelationName", "required": false, "description": "Source RKI relation; defaults to `aktuell_deutschland_sarscov2_infektionen`.", "default": "'aktuell_deutschland_sarscov2_infektionen'"}, "targetTable": {"type": "Optional[RelationName]", "required": false, "description": "Destination relation; omitted means source name plus `_aggregated`.", "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Report date in `YYYY-MM-DD` format, for example `2022-06-01`; omitted means the latest source date.", "default": "None"}}} />
 
 </ShowCovGuard>
 
@@ -63,7 +63,7 @@ targetDate="2022-06-01",
 
 **OpenAPI Request Parameters**
 
-<TypeTable type={{"command (body)": {"type": "object", "required": true, "description": "(Example: `{'tableName': 'mosquito_observations', 'reprocessAll': False}`)"}}} />
+<TypeTable type={{"command (body)": {"type": "object", "required": true, "description": "JSON command naming the relation to update and whether to revisit assigned rows. (Example: `{\"tableName\": \"mosquito_observations\", \"reprocessAll\": false}`)"}}} />
 
 **Request Body Schema Example**
 
@@ -117,7 +117,7 @@ Update a relation's country assignments from a JSON POST command.
 
 **OpenAPI Request Parameters**
 
-<TypeTable type={{"command (body)": {"type": "object", "required": true, "description": "(Example: `{'targetDate': '2022-06-01'}`)"}}} />
+<TypeTable type={{"command (body)": {"type": "object", "required": true, "description": "JSON command selecting the RKI source, optional destination, and optional report date in YYYY-MM-DD format. (Example: `{\"targetDate\": \"2022-06-01\"}`)"}}} />
 
 **Request Body Schema Example**
 
@@ -169,17 +169,6 @@ Assign country ISO codes to uploaded geometries in bounded SQL batches.
 The worker caches a world-map spatial index per process, streams source rows
 from PostgreSQL, and applies country matches through a temporary update table.
 
-### `get_db_connection_params`
-
-```python
-def get_db_connection_params() -> dict
-```
-
-Parse `DATABASE_URL` for this standalone country-assignment worker.
-
-Local runs translate the Docker hostname `icv-database` to `localhost`.
-A missing URL raises `ValueError`.
-
 ### `load_world_map`
 
 ```python
@@ -192,7 +181,7 @@ Raises `ValueError` when no readable GeoJSON member is present.
 
 **Parameters**
 
-<TypeTable type={{"path": {"type": "Path", "required": true}}} />
+<TypeTable type={{"path": {"type": "Path", "required": true, "description": "Path to the compressed GeoJSON archive to load."}}} />
 
 ### `_load_country_index`
 
@@ -213,7 +202,7 @@ Parse one geometry for the compatibility fallback path.
 
 **Parameters**
 
-<TypeTable type={{"geo_str": {"type": "Any", "required": true}}} />
+<TypeTable type={{"geo_str": {"type": "Any", "required": true, "description": "WKT geometry text read from the relation."}}} />
 
 ### `_vectorized_updates`
 
@@ -225,7 +214,7 @@ Assign a database batch using Shapely 2 vector operations.
 
 **Parameters**
 
-<TypeTable type={{"rows": {"type": "Any", "required": true}, "tree": {"type": "Any", "required": true}, "iso_codes": {"type": "Any", "required": true}, "admin_names": {"type": "Any", "required": true}}} />
+<TypeTable type={{"rows": {"type": "Any", "required": true, "description": "Batch of database rows to inspect or update."}, "tree": {"type": "Any", "required": true, "description": "Shapely spatial index of country polygons."}, "iso_codes": {"type": "Any", "required": true, "description": "ISO alpha-3 country codes aligned with indexed polygons."}, "admin_names": {"type": "Any", "required": true, "description": "Country names aligned with indexed polygons."}}} />
 
 ### `_scalar_updates`
 
@@ -237,7 +226,7 @@ Compatibility path for Shapely versions without vectorized parsers.
 
 **Parameters**
 
-<TypeTable type={{"rows": {"type": "Any", "required": true}, "tree": {"type": "Any", "required": true}, "polygons": {"type": "Any", "required": true}, "iso_codes": {"type": "Any", "required": true}, "admin_names": {"type": "Any", "required": true}, "geometry_indices": {"type": "Any", "required": true}}} />
+<TypeTable type={{"rows": {"type": "Any", "required": true, "description": "Batch of database rows to inspect or update."}, "tree": {"type": "Any", "required": true, "description": "Shapely spatial index of country polygons."}, "polygons": {"type": "Any", "required": true, "description": "Country polygons queried for geographic containment."}, "iso_codes": {"type": "Any", "required": true, "description": "ISO alpha-3 country codes aligned with indexed polygons."}, "admin_names": {"type": "Any", "required": true, "description": "Country names aligned with indexed polygons."}, "geometry_indices": {"type": "Any", "required": true, "description": "Indices relating spatial-index matches to country metadata."}}} />
 
 ### `_country_updates`
 
@@ -252,7 +241,7 @@ retried with per-geometry matching rather than aborting the upload.
 
 **Parameters**
 
-<TypeTable type={{"rows": {"type": "Any", "required": true}, "country_index": {"type": "Any", "required": true}}} />
+<TypeTable type={{"rows": {"type": "Any", "required": true, "description": "Batch of database rows to inspect or update."}, "country_index": {"type": "Any", "required": true, "description": "Prepared country geometry and metadata index."}}} />
 
 ### `_apply_updates`
 
@@ -264,12 +253,12 @@ COPY one result batch and apply it with a single set-based UPDATE.
 
 **Parameters**
 
-<TypeTable type={{"writer_conn": {"type": "Any", "required": true}, "table_name": {"type": "str", "required": true}, "updates": {"type": "Any", "required": true}}} />
+<TypeTable type={{"writer_conn": {"type": "Any", "required": true, "description": "Psycopg connection used for the batch update transaction."}, "table_name": {"type": "str", "required": true, "description": "PostgreSQL relation name used by this operation."}, "updates": {"type": "Any", "required": true, "description": "Country assignment records to apply to matching row IDs."}}} />
 
 ### `assign_geo_pos_to_country`
 
 ```python
-def assign_geo_pos_to_country(table_name: str, skip_existing: bool=True, progress_callback: Optional[Callable[[int, int], None]]=None, total_rows: Optional[int]=None)
+def assign_geo_pos_to_country(table_name: str, skip_existing: bool=True, progress_callback: Optional[Callable[[int, int], None]]=None, total_rows: Optional[int]=None, update_metadata: bool=True)
 ```
 
 Write `iso_a3` and `admin` for geometries in a PostgreSQL table.
@@ -285,7 +274,7 @@ memory use; metadata update failures are logged but do not stop matching.
 
 **Parameters**
 
-<TypeTable type={{"table_name": {"type": "str", "required": true, "description": "Relation containing `id` and `geometry` columns."}, "skip_existing": {"type": "bool", "required": false, "description": "Update only rows with no country code when true.", "default": "True"}, "progress_callback": {"type": "Optional[Callable[[int, int], None]]", "required": false, "description": "Optional callback receiving processed and total rows.", "default": "None"}, "total_rows": {"type": "Optional[int]", "required": false, "description": "Known row count; otherwise queried from PostgreSQL.", "default": "None"}}} />
+<TypeTable type={{"table_name": {"type": "str", "required": true, "description": "Relation containing `id` and `geometry` columns."}, "skip_existing": {"type": "bool", "required": false, "description": "Update only rows with no country code when true.", "default": "True"}, "progress_callback": {"type": "Optional[Callable[[int, int], None]]", "required": false, "description": "Optional callback receiving processed and total rows.", "default": "None"}, "total_rows": {"type": "Optional[int]", "required": false, "description": "Known row count; otherwise queried from PostgreSQL.", "default": "None"}, "update_metadata": {"type": "bool", "required": false, "description": "Populate country columns in metadata unless this is an unpublished upload staging relation.", "default": "True"}}} />
 
 <ShowCovGuard>
 
@@ -389,7 +378,7 @@ Build the stable filename used only by explicit offline exports.
 
 **Parameters**
 
-<TypeTable type={{"cell_id": {"type": "int", "required": true}, "dataset_template": {"type": "str", "required": true}, "active_month": {"type": "str | None", "required": true}}} />
+<TypeTable type={{"cell_id": {"type": "int", "required": true, "description": "Nonnegative database row ID of a selected spatial grid cell."}, "dataset_template": {"type": "str", "required": true, "description": "SEAS5 forecast relation name, for example `seas5_forecast_albopictus_habitat_probability`."}, "active_month": {"type": "str | None", "required": true, "description": "Optional three-letter month key such as `aug` to highlight in a forecast plot."}}} />
 
 ### `normalize_enso_locale`
 
@@ -401,7 +390,7 @@ Return a supported plot locale, defaulting safely to English.
 
 **Parameters**
 
-<TypeTable type={{"locale": {"type": "str | None", "required": true}}} />
+<TypeTable type={{"locale": {"type": "str | None", "required": true, "description": "Plot language code `en` or `de`; omitted values use English."}}} />
 
 ### `_load_plot_text`
 
@@ -414,7 +403,7 @@ Load ENSO plot labels from the same messages used by Next.js.
 
 **Parameters**
 
-<TypeTable type={{"locale": {"type": "str", "required": true}}} />
+<TypeTable type={{"locale": {"type": "str", "required": true, "description": "Plot language code `en` or `de`; omitted values use English."}}} />
 
 ### `_fetch_forecast_cell_row`
 
@@ -429,7 +418,7 @@ columns, so no explicit column list has to be maintained.
 
 **Parameters**
 
-<TypeTable type={{"cell_id": {"type": "int", "required": true}, "table_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"cell_id": {"type": "int", "required": true, "description": "Nonnegative database row ID of a selected spatial grid cell."}, "table_name": {"type": "str", "required": true, "description": "PostgreSQL relation name used by this operation."}}} />
 
 ### `_forecast_prob_items`
 
@@ -443,7 +432,7 @@ Returns chronologically sorted (year, month_idx_1based, column_name) tuples.
 
 **Parameters**
 
-<TypeTable type={{"row": {"type": "dict", "required": true}}} />
+<TypeTable type={{"row": {"type": "dict", "required": true, "description": "One database row represented as a column-to-value mapping."}}} />
 
 ### `_build_ref_series`
 
@@ -455,7 +444,7 @@ Extract mean and std arrays for a reference variable across 12 calendar months.
 
 **Parameters**
 
-<TypeTable type={{"row": {"type": "dict", "required": true}, "prefix": {"type": "str", "required": true}, "length": {"type": "int", "required": false, "default": "12"}}} />
+<TypeTable type={{"row": {"type": "dict", "required": true, "description": "One database row represented as a column-to-value mapping."}, "prefix": {"type": "str", "required": true, "description": "ENSO climate-variable column prefix to extract."}, "length": {"type": "int", "required": false, "description": "Number of monthly reference values to extract.", "default": "12"}}} />
 
 ### `_build_fc_series`
 
@@ -467,7 +456,7 @@ Extract forecast values for the given variable from \{prefix\}_fc_YYYY_MM column
 
 **Parameters**
 
-<TypeTable type={{"row": {"type": "dict", "required": true}, "prefix": {"type": "str", "required": true}, "fc_labels": {"type": "list[str]", "required": true}}} />
+<TypeTable type={{"row": {"type": "dict", "required": true, "description": "One database row represented as a column-to-value mapping."}, "prefix": {"type": "str", "required": true, "description": "ENSO climate-variable column prefix to extract."}, "fc_labels": {"type": "list[str]", "required": true, "description": "Chronological forecast year-and-month labels."}}} />
 
 ### `_build_ref_suitability_series`
 
@@ -482,7 +471,7 @@ where the period (e.g. "2000_2025") is discovered from the row.
 
 **Parameters**
 
-<TypeTable type={{"row": {"type": "dict", "required": true}}} />
+<TypeTable type={{"row": {"type": "dict", "required": true, "description": "One database row represented as a column-to-value mapping."}}} />
 
 ### `_build_enso_panels`
 
@@ -494,7 +483,7 @@ Build the five plot series; forecast tuples retain year and month across New Yea
 
 **Parameters**
 
-<TypeTable type={{"row": {"type": "dict", "required": true}, "text": {"type": "dict", "required": true}}} />
+<TypeTable type={{"row": {"type": "dict", "required": true, "description": "One database row represented as a column-to-value mapping."}, "text": {"type": "dict", "required": true, "description": "Localized labels used in the ENSO plot."}}} />
 
 ### `_json_number`
 
@@ -506,7 +495,7 @@ Return null for missing/nonfinite database values, which JSON cannot encode.
 
 **Parameters**
 
-<TypeTable type={{"value": {"type": "float", "required": true}}} />
+<TypeTable type={{"value": {"type": "float", "required": true, "description": "Database numeric value converted to JSON or `None` when nonfinite."}}} />
 
 ### `build_ENSO_suitability_data`
 
@@ -547,7 +536,7 @@ payload = {
 
 **Parameters**
 
-<TypeTable type={{"cell_id": {"type": "int", "required": true}, "dataset_template": {"type": "str", "required": false, "default": "'seas5_forecast_albopictus_habitat_probability'"}, "locale": {"type": "str", "required": false, "default": "'en'"}}} />
+<TypeTable type={{"cell_id": {"type": "int", "required": true, "description": "Nonnegative database row ID of a selected spatial grid cell."}, "dataset_template": {"type": "str", "required": false, "description": "SEAS5 forecast relation name, for example `seas5_forecast_albopictus_habitat_probability`.", "default": "'seas5_forecast_albopictus_habitat_probability'"}, "locale": {"type": "str", "required": false, "description": "Plot language code `en` or `de`; omitted values use English.", "default": "'en'"}}} />
 
 ### `_build_enso_figure`
 
@@ -561,7 +550,7 @@ SEAS5 forecast points (orange markers) for the selected grid cell.
 
 **Parameters**
 
-<TypeTable type={{"cell_id": {"type": "int", "required": true}, "row": {"type": "dict | None", "required": true}, "dataset_template": {"type": "str", "required": true}, "active_month": {"type": "str | None", "required": false, "default": "None"}, "locale": {"type": "str", "required": false, "default": "'en'"}}} />
+<TypeTable type={{"cell_id": {"type": "int", "required": true, "description": "Nonnegative database row ID of a selected spatial grid cell."}, "row": {"type": "dict | None", "required": true, "description": "One database row represented as a column-to-value mapping."}, "dataset_template": {"type": "str", "required": true, "description": "SEAS5 forecast relation name, for example `seas5_forecast_albopictus_habitat_probability`."}, "active_month": {"type": "str | None", "required": false, "description": "Optional three-letter month key such as `aug` to highlight in a forecast plot.", "default": "None"}, "locale": {"type": "str", "required": false, "description": "Plot language code `en` or `de`; omitted values use English.", "default": "'en'"}}} />
 
 ### `render_ENSO_suitability_svg`
 
@@ -573,7 +562,7 @@ Render one ENSO suitability chart directly to SVG bytes.
 
 **Parameters**
 
-<TypeTable type={{"cell_id": {"type": "int", "required": true}, "dataset_template": {"type": "str", "required": false, "default": "'seas5_forecast_albopictus_habitat_probability'"}, "active_month": {"type": "str | None", "required": false, "default": "None"}, "locale": {"type": "str", "required": false, "default": "'en'"}}} />
+<TypeTable type={{"cell_id": {"type": "int", "required": true, "description": "Nonnegative database row ID of a selected spatial grid cell."}, "dataset_template": {"type": "str", "required": false, "description": "SEAS5 forecast relation name, for example `seas5_forecast_albopictus_habitat_probability`.", "default": "'seas5_forecast_albopictus_habitat_probability'"}, "active_month": {"type": "str | None", "required": false, "description": "Optional three-letter month key such as `aug` to highlight in a forecast plot.", "default": "None"}, "locale": {"type": "str", "required": false, "description": "Plot language code `en` or `de`; omitted values use English.", "default": "'en'"}}} />
 
 ### `create_ENSO_suitability_visualizations`
 
@@ -585,7 +574,7 @@ Export one ENSO suitability SVG atomically for offline/CLI use.
 
 **Parameters**
 
-<TypeTable type={{"cell_id": {"type": "int", "required": true}, "out_dir": {"type": "Path | str | None", "required": false, "default": "None"}, "dataset_template": {"type": "str", "required": false, "default": "'seas5_forecast_albopictus_habitat_probability'"}, "active_month": {"type": "str | None", "required": false, "default": "None"}, "locale": {"type": "str", "required": false, "default": "'en'"}}} />
+<TypeTable type={{"cell_id": {"type": "int", "required": true, "description": "Nonnegative database row ID of a selected spatial grid cell."}, "out_dir": {"type": "Path | str | None", "required": false, "description": "Directory for explicitly requested offline SVG exports.", "default": "None"}, "dataset_template": {"type": "str", "required": false, "description": "SEAS5 forecast relation name, for example `seas5_forecast_albopictus_habitat_probability`.", "default": "'seas5_forecast_albopictus_habitat_probability'"}, "active_month": {"type": "str | None", "required": false, "description": "Optional three-letter month key such as `aug` to highlight in a forecast plot.", "default": "None"}, "locale": {"type": "str", "required": false, "description": "Plot language code `en` or `de`; omitted values use English.", "default": "'en'"}}} />
 
 ## `backend/routes/processData/enso_schema.py`
 
@@ -607,7 +596,7 @@ EnsoSuitabilityColumn(kind="forecast", month=8, year=2026)
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"kind": {"type": "EnsoSuitabilityColumnKind", "required": true}, "month": {"type": "int", "required": true}, "year": {"type": "int | None", "required": false, "default": "None"}, "reference_start_year": {"type": "int | None", "required": false, "default": "None"}, "reference_end_year": {"type": "int | None", "required": false, "default": "None"}}} />
+<TypeTable type={{"kind": {"type": "EnsoSuitabilityColumnKind", "required": true, "description": "Recognized ENSO column role or statistic kind."}, "month": {"type": "int", "required": true, "description": "One-based calendar month number from 1 through 12."}, "year": {"type": "int | None", "required": false, "description": "Forecast or reference calendar year.", "default": "None"}, "reference_start_year": {"type": "int | None", "required": false, "description": "First year of the reference-period baseline, when encoded in the column.", "default": "None"}, "reference_end_year": {"type": "int | None", "required": false, "description": "Last year of the reference-period baseline, when encoded in the column.", "default": "None"}}} />
 
 ### `EnsoClimateColumn`
 
@@ -625,7 +614,7 @@ EnsoClimateColumn(kind="reference_mean", variable="t2m", month=8)
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"kind": {"type": "EnsoClimateColumnKind", "required": true}, "variable": {"type": "EnsoClimateVariable", "required": true}, "month": {"type": "int", "required": true}, "year": {"type": "int | None", "required": false, "default": "None"}}} />
+<TypeTable type={{"kind": {"type": "EnsoClimateColumnKind", "required": true, "description": "Recognized ENSO column role or statistic kind."}, "variable": {"type": "EnsoClimateVariable", "required": true, "description": "ENSO climate variable represented by the column."}, "month": {"type": "int", "required": true, "description": "One-based calendar month number from 1 through 12."}, "year": {"type": "int | None", "required": false, "description": "Forecast or reference calendar year.", "default": "None"}}} />
 
 ### `normalize_enso_column_name`
 
@@ -637,7 +626,7 @@ Normalize raw CSV and sanitized database names for schema matching.
 
 **Parameters**
 
-<TypeTable type={{"column_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}}} />
 
 ### `parse_enso_suitability_column`
 
@@ -649,7 +638,7 @@ Parse one exact rolling suitability column.
 
 **Parameters**
 
-<TypeTable type={{"column_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}}} />
 
 ### `enso_suitability_column_kind`
 
@@ -661,7 +650,7 @@ Return the ENSO suitability role of an exact schema column, if any.
 
 **Parameters**
 
-<TypeTable type={{"column_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}}} />
 
 ### `is_enso_suitability_column`
 
@@ -673,7 +662,7 @@ Return whether a column belongs to the ENSO suitability schema.
 
 **Parameters**
 
-<TypeTable type={{"column_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}}} />
 
 ### `parse_enso_climate_column`
 
@@ -685,7 +674,7 @@ Parse one exact ERA5 reference or SEAS5 climate forecast column.
 
 **Parameters**
 
-<TypeTable type={{"column_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}}} />
 
 ### `is_enso_numeric_column`
 
@@ -697,7 +686,7 @@ Return whether an exact ENSO schema column must be stored as a float.
 
 **Parameters**
 
-<TypeTable type={{"column_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}}} />
 
 ### `enso_column_metadata`
 
@@ -709,7 +698,7 @@ Build localized metadata for one exact ENSO schema column.
 
 **Parameters**
 
-<TypeTable type={{"column_name": {"type": "str", "required": true}, "lang": {"type": "str", "required": true}}} />
+<TypeTable type={{"column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}, "lang": {"type": "str", "required": true, "description": "Metadata language code `en` or `de`."}}} />
 
 ## `backend/routes/processData/uncertaintyVis.py`
 
@@ -721,7 +710,7 @@ and the non-interactive Matplotlib SVG renderer use the same monthly inputs.
 ### `fetch_pixel_row`
 
 ```python
-def fetch_pixel_row(month: int, pixel_id: int, conn_params: dict, dataset_template: str) -> dict | None
+def fetch_pixel_row(month: int, pixel_id: int, conn: psycopg.Connection, dataset_template: str) -> dict | None
 ```
 
 Fetch a single spatial grid-cell row by primary key `id` for a given month.
@@ -734,18 +723,19 @@ and `sim_1..sim_50`) to column values, or `None` if no row matches.
 
 **Parameters**
 
-<TypeTable type={{"month": {"type": "int", "required": true, "description": "Calendar month index (1–12) substituted into `dataset_template`."}, "pixel_id": {"type": "int", "required": true, "description": "Database row primary key `id` for the selected grid cell."}, "conn_params": {"type": "dict", "required": true, "description": "Keyword arguments passed to `psycopg.connect`."}, "dataset_template": {"type": "str", "required": true, "description": "Relation name template containing `{month}`."}}} />
+<TypeTable type={{"month": {"type": "int", "required": true, "description": "Calendar month index (1–12) substituted into `dataset_template`."}, "pixel_id": {"type": "int", "required": true, "description": "Database row primary key `id` for the selected grid cell."}, "conn": {"type": "psycopg.Connection", "required": true, "description": "Active psycopg database connection borrowed from the pool."}, "dataset_template": {"type": "str", "required": true, "description": "Relation name template containing `{month}`."}}} />
 
 ### `_fetch_monthly_data`
 
 ```python
-def _fetch_monthly_data(row_id: int, conn_params: dict, dataset_template: str, months_range: range) -> dict[int, dict]
+def _fetch_monthly_data(row_id: int, dataset_template: str, months_range: range) -> dict[int, dict]
 ```
 
 Fetch monthly prediction and deterministic simulation values across `months_range`.
 
-Missing monthly tables or missing `row_id` entries are logged and skipped
-so partial seasonal series can still be rendered.
+Reuses a single pooled database connection across all months in
+`months_range`. Missing monthly tables or missing `row_id` entries are
+logged and skipped so partial seasonal series can still be rendered.
 
 
 **Returns**
@@ -756,7 +746,7 @@ deterministic `groundTruthLabel`.
 
 **Parameters**
 
-<TypeTable type={{"row_id": {"type": "int", "required": true}, "conn_params": {"type": "dict", "required": true}, "dataset_template": {"type": "str", "required": true}, "months_range": {"type": "range", "required": true}}} />
+<TypeTable type={{"row_id": {"type": "int", "required": true, "description": "Database row ID of the selected spatial grid cell."}, "dataset_template": {"type": "str", "required": true, "description": "Monthly relation-name template containing `{month}`, for example `t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim`."}, "months_range": {"type": "range", "required": true, "description": "Calendar months to read, normally `range(1, 13)`."}}} />
 
 ### `_json_number`
 
@@ -768,7 +758,7 @@ Encode nonfinite numeric fields as JSON null.
 
 **Parameters**
 
-<TypeTable type={{"value": {"type": "float", "required": true}}} />
+<TypeTable type={{"value": {"type": "float", "required": true, "description": "Database numeric value converted to JSON or `None` when nonfinite."}}} />
 
 ### `build_uncertainty_chart_data`
 
@@ -811,7 +801,7 @@ payload = {
 
 **Parameters**
 
-<TypeTable type={{"row_id": {"type": "int", "required": true}, "dataset_template": {"type": "str", "required": false, "default": "'t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim'"}, "months_range": {"type": "range", "required": false, "default": "range(1, 13)"}}} />
+<TypeTable type={{"row_id": {"type": "int", "required": true, "description": "Database row ID of the selected spatial grid cell."}, "dataset_template": {"type": "str", "required": false, "description": "Monthly relation-name template containing `{month}`, for example `t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim`.", "default": "'t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim'"}, "months_range": {"type": "range", "required": false, "description": "Calendar months to read, normally `range(1, 13)`.", "default": "range(1, 13)"}}} />
 
 ### `_build_uncertainty_figure`
 
@@ -823,7 +813,7 @@ Build one UQ figure from an already fetched monthly data series.
 
 **Parameters**
 
-<TypeTable type={{"data": {"type": "dict[int, dict]", "required": true}, "plot_type": {"type": "str", "required": true}}} />
+<TypeTable type={{"data": {"type": "dict[int, dict]", "required": true, "description": "Monthly uncertainty chart data returned by `build_uncertainty_chart_data`."}, "plot_type": {"type": "str", "required": true, "description": "Requested uncertainty or calibration plot variant."}}} />
 
 ### `render_uncertainty_svgs`
 
@@ -843,7 +833,7 @@ worker threads do not collide on global pyplot state.
 
 **Parameters**
 
-<TypeTable type={{"row_id": {"type": "int", "required": true}, "dataset_template": {"type": "str", "required": false, "default": "'t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim'"}, "months_range": {"type": "Any", "required": false, "default": "range(1, 13)"}, "plot_types": {"type": "Any", "required": false, "default": "('uncertainty', 'calibration')"}}} />
+<TypeTable type={{"row_id": {"type": "int", "required": true, "description": "Database row ID of the selected spatial grid cell."}, "dataset_template": {"type": "str", "required": false, "description": "Monthly relation-name template containing `{month}`, for example `t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim`.", "default": "'t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim'"}, "months_range": {"type": "Any", "required": false, "description": "Calendar months to read, normally `range(1, 13)`.", "default": "range(1, 13)"}, "plot_types": {"type": "Any", "required": false, "description": "Uncertainty plot variants to render, such as `uncertainty` and `calibration`.", "default": "('uncertainty', 'calibration')"}}} />
 
 ### `create_uncertainty_visualizations`
 
@@ -855,7 +845,7 @@ Export uncertainty and/or calibration SVG plots for offline/CLI use.
 
 **Parameters**
 
-<TypeTable type={{"out_dir": {"type": "Any", "required": false, "default": "None"}, "grid_start": {"type": "Any", "required": false, "default": "200506"}, "grid_end": {"type": "Any", "required": false, "default": "200506"}, "dataset_template": {"type": "Any", "required": false, "default": "'t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim'"}, "months_range": {"type": "Any", "required": false, "default": "range(1, 13)"}, "plot_type": {"type": "Any", "required": false, "default": "'both'"}}} />
+<TypeTable type={{"out_dir": {"type": "Any", "required": false, "description": "Directory for explicitly requested offline SVG exports.", "default": "None"}, "grid_start": {"type": "Any", "required": false, "description": "First spatial grid-cell row ID in the offline export range.", "default": "200506"}, "grid_end": {"type": "Any", "required": false, "description": "Last spatial grid-cell row ID in the offline export range.", "default": "200506"}, "dataset_template": {"type": "Any", "required": false, "description": "Monthly relation-name template containing `{month}`, for example `t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim`.", "default": "'t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim'"}, "months_range": {"type": "Any", "required": false, "description": "Calendar months to read, normally `range(1, 13)`.", "default": "range(1, 13)"}, "plot_type": {"type": "Any", "required": false, "description": "Requested uncertainty or calibration plot variant.", "default": "'both'"}}} />
 
 ## `backend/routes/processData/geo_utils.py`
 
@@ -875,7 +865,7 @@ from the polygon boundary coordinates. Otherwise falls back to
 
 **Parameters**
 
-<TypeTable type={{"row": {"type": "dict", "required": true}}} />
+<TypeTable type={{"row": {"type": "dict", "required": true, "description": "One database row represented as a column-to-value mapping."}}} />
 
 ### `format_coord`
 
@@ -887,7 +877,7 @@ Format coordinate using standard half-up rounding to match frontend tooltips.
 
 **Parameters**
 
-<TypeTable type={{"val": {"type": "float", "required": true}, "decimals": {"type": "int", "required": false, "default": "2"}}} />
+<TypeTable type={{"val": {"type": "float", "required": true, "description": "Coordinate value in decimal degrees to format."}, "decimals": {"type": "int", "required": false, "description": "Number of digits after the decimal point; defaults to 2.", "default": "2"}}} />
 
 ## `backend/routes/processData/svg_utils.py`
 
@@ -903,7 +893,7 @@ Serialize and close a Matplotlib figure without touching the filesystem.
 
 **Parameters**
 
-<TypeTable type={{"fig": {"type": "Any", "required": true}, "bbox_inches": {"type": "str | None", "required": false, "default": "None"}}} />
+<TypeTable type={{"fig": {"type": "Any", "required": true, "description": "Matplotlib figure to serialize as SVG."}, "bbox_inches": {"type": "str | None", "required": false, "description": "Optional Matplotlib bounding-box mode passed to `savefig`.", "default": "None"}}} />
 
 ### `save_svg_atomic`
 
@@ -915,4 +905,4 @@ Atomically replace one explicitly requested offline SVG export.
 
 **Parameters**
 
-<TypeTable type={{"svg_data": {"type": "bytes", "required": true}, "target": {"type": "Path", "required": true}}} />
+<TypeTable type={{"svg_data": {"type": "bytes", "required": true, "description": "Rendered SVG file contents as bytes."}, "target": {"type": "Path", "required": true, "description": "Destination path for an atomic SVG replacement."}}} />

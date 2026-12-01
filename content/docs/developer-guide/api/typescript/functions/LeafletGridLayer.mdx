@@ -10,11 +10,14 @@ title: LeafletGridLayer
 > **LeafletGridLayer**(`props`): `Element`
 
 Primary ICV map component that composites a Leaflet base map with
-D3-powered analytical overlays.
+D3-powered analytical overlays and a deck.gl spatial grid canvas (with Canvas 2D fallback).
+
+Lazy-loaded via `next/dynamic` (`ssr: false`) so Leaflet, D3, deck.gl,
+and map overlays stay out of initial route bundles.
 
 Renders up to four visual layers on a single Leaflet map instance:
 1. **Country polygons** – GeoJSON boundaries with hover/click interaction.
-2. **Grid data overlay** – canvas-rendered cells coloured by a sequential
+2. **Grid data overlay** – deck.gl canvas cells coloured by a sequential
    D3 colour map (e.g. habitat-suitability predictions).
 3. **Presence data** – point observations drawn as circles or canvas dots.
 4. **Sequence metadata** – D3 donut/pie charts anchored to country centroids.
@@ -37,14 +40,10 @@ Fully-defaulted configuration created by the
 
 `Element`
 
-A Leaflet map with the configured analytical layers and controls.
+A lazily loaded Leaflet map with the configured analytical layers and controls.
 
 ## Remarks
 
-- The component contains several nested "hook-functions" (`MapDrawLayer_*`,
-  `MapMouseEvents`) that are called unconditionally at the top level of
-  the render function. They use `useEffect` internally and **must not**
-  be called conditionally to comply with the Rules of Hooks.
 - During animated `flyTo` transitions, `gridLayerTransitionRef` guards
   linked updates while the active canvas overlay defers work during map movement.
 - JSON dataset requests use [useGetJSONData](useGetJSONData) for bounded caching and

@@ -2,7 +2,7 @@
 import React, { useMemo } from 'react';
 import LeafD3MapLayerComponent, { LeafD3MapLayerProps } from '../LeafD3Map';
 import { apiRoutes } from "@/app/api_routes";
-import { availableColorMapsNames } from '../constants';
+import { availableColorMapsNames } from '../../colorMaps';
 
 /**
  * Configuration for a non-interactive Leaflet overview inset.

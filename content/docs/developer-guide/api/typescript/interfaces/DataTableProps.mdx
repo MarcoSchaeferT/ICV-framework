@@ -20,18 +20,12 @@ An external selection opens its page and scrolls the row into view.
 ## Example
 
 ```tsx
-import { CardPropsClass, type DataTableProps } from "@/framework";
+import { DataTable, DataTableProps } from "@/framework";
 
-const config: DataTableProps = {
-  relationName: "dengue_serotypes",
-  cardProps: CardPropsClass(
-    "regional-data-table",
-    "Regional observations",
-    "Select a row to coordinate linked views",
-    "Source: Surveillance",
-  ),
-  onClickEvent: (row) => console.log(row.original),
-};
+const tableConfig = DataTableProps("dengue_serotypes");
+tableConfig.onClickEvent = (row) => console.log(row.original);
+
+<DataTable tableProps={tableConfig} />;
 ```
 
 ## Properties
@@ -66,11 +60,11 @@ Column containing a unique, stable row key; defaults to `id`, then the source in
 
 ***
 
-### cardProps
+### cardProps?
 
-> **cardProps**: [`CardPropsClass`](CardPropsClass)
+> `optional` **cardProps?**: [`CardPropsClass`](CardPropsClass)
 
-Standard Vis. Interface card presentation.
+Optional Vis. Interface card presentation (not required inside [ViewCard](../variables/ViewCard)).
 
 ***
 
@@ -109,3 +103,17 @@ Column used to match an external selection; the matching row is paged into view.
 > `optional` **selectedRowValue?**: `string` \| `number`
 
 Value to locate in `selectedRowColumn`; omit to disable linked selection.
+
+***
+
+### rowLimit?
+
+> `optional` **rowLimit?**: `number`
+
+Maximum rows requested from `/api/getDataFromDB`; pass `-1` for unbounded reads.
+
+#### Default Value
+
+```ts
+2000
+```

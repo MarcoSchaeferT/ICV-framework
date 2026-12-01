@@ -11,7 +11,7 @@
  * Centralising query-string construction prevents dataset, feature, date, and geographic filter values from being
  * interpolated without URL encoding. Application code should use {@link apiRoutes} instead of calling this helper.
  */
-function buildUrl(basePath: string, params?: Record<string, string | number | undefined>): string {
+function buildUrl(basePath: string, params?: Record<string, string | number | boolean | undefined>): string {
     if (!params) return basePath;
 
     // remove params with undefined and null values
@@ -69,6 +69,42 @@ export type MapName = "germany_map_states" | "germany_map_districts" | "world_ma
  */
 export type DataQueryTask = "getUniqueEntries" | "getMinMax" | "getCount" | "getGroupedCount";
 
+/** Query fields accepted by `/api/getDataFromDB`.
+ *
+ * `filterBy` and `filterValue` retain the backend's legacy quoted-list syntax;
+ * each value must be paired positionally with a column name. `features` selects
+ * the bounded row-oriented mode and takes precedence over `feature`.
+ */
+export interface DatabaseQueryParams {
+    relationName: string;
+    feature?: string;
+    /** Columns returned together for generic chart views. */
+    features?: string[];
+    /** Maximum selected-column rows; `-1` explicitly removes the limit. */
+    limit?: number;
+    filterBy?: string;
+    filterValue?: string;
+    task?: DataQueryTask;
+    responseFormat?: "map-grid-v2";
+    /** Binary grid slice requested when `responseFormat=map-grid-v2`. */
+    part?: "geometry" | "values" | "full";
+    /** Secondary grouping column required by `task=getGroupedCount`. */
+    groupBy?: string;
+    /** Inclusive date range start in `YYYY-MM-DD` form. */
+    startDate?: string;
+    /** Inclusive date range end in `YYYY-MM-DD` form. */
+    endDate?: string;
+    /** Snapshot date in `YYYY-MM-DD` form. */
+    targetDate?: string;
+    aggregation_level?: number;
+    /** Aggregate single-feature rows by `(latitude, longitude)` in SQL when supported. */
+    aggregateByLocation?: boolean;
+    /** Include `geometry` in single-feature point queries (`false` omits redundant WKT when `latitude`/`longitude` exist). */
+    includeGeometry?: boolean;
+    /** Sort single-feature queries by `id` (`false` skips the sort on unordered point queries). */
+    orderById?: boolean;
+}
+
 /**
  * Canonical frontend registry for Flask API endpoint URLs.
  *
@@ -123,6 +159,15 @@ class apiRoutes {
 
     /** POST endpoint that creates or refreshes RKI state aggregates. */
     public static readonly AGGREGATE_RKI: string = `${apiRoutes.API_URL}/processData/aggregateRKI`;
+
+    /** POST endpoint that streams and stores PDB structure files in PostgreSQL. */
+    public static readonly UPLOAD_PDB_FILE: string = `${apiRoutes.API_URL}/pdb/upload`;
+
+    /** POST endpoint that streams and stores CSV score matrices for existing PDB structures. */
+    public static readonly UPLOAD_PDB_SCORE_MATRICES: string = `${apiRoutes.API_URL}/pdb/score-matrices/upload`;
+
+    /** GET endpoint returning metadata for all stored PDB structures. */
+    public static readonly LIST_PDB_STRUCTURES: string = `${apiRoutes.API_URL}/pdb`;
 
     // ── Parameterised endpoints (typed function signatures) ───────────────
 
@@ -179,26 +224,7 @@ class apiRoutes {
      * });
      * ```
      */
-    static fetchDbData(params: {
-        relationName: string;
-        feature?: string; // ALL
-        /** Columns returned together for generic chart views. */
-        features?: string[];
-        /** Maximum rows returned by a multi-column chart request; -1 opts into unbounded debug mode. */
-        limit?: number;
-        filterBy?: string;
-        filterValue?: string;
-        /** Optional aggregate or set operation performed on a single feature. */
-        task?: DataQueryTask;
-        /** Optional response representation optimized for a specific consumer. */
-        responseFormat?: "map-grid-v1";
-        /** Secondary grouping column used by grouped aggregate tasks. */
-        groupBy?: string;
-        startDate?: string;
-        endDate?: string;
-        targetDate?: string;
-        aggregation_level?: number;
-    }): string {
+    static fetchDbData(params: DatabaseQueryParams): string {
         const { features, ...queryParams } = params;
         return buildUrl(`${apiRoutes.API_URL}/getDataFromDB`, {
             ...queryParams,
@@ -238,18 +264,6 @@ class apiRoutes {
         relationName?: string;
     }): string {
         return buildUrl(`${apiRoutes.API_URL}/get_datasets_metaData`, params);
-    }
-
-    /**
-     * Builds the URL for an image managed by the backend.
-     *
-     * @param params - Backend-relative image path.
-     * @returns Encoded image endpoint URL.
-     */
-    static getImage(params: {
-        imagePath: string;
-    }): string {
-        return buildUrl(`${apiRoutes.API_URL}/get_image`, params);
     }
 
     /**
@@ -323,6 +337,21 @@ class apiRoutes {
         lang: "en" | "de";
     }): string {
         return buildUrl(`${apiRoutes.API_URL}/columnMetadata`, params);
+    }
+
+    /**
+     * Builds the URL for fetching a stored PDB structure by exact filename or structure stem.
+     *
+     * @param identifier - Exact filename (e.g. `"1crn.pdb"`) or structure stem (`"1crn"`).
+     * @returns Encoded PDB structure endpoint URL (`/api/pdb/<identifier>`).
+     */
+    static pdbStructure(identifier: string): string {
+        return `${apiRoutes.API_URL}/pdb/${encodeURIComponent(identifier)}`;
+    }
+
+    /** Builds the score-matrix GET URL for a stored PDB structure (`/api/pdb/<identifier>/score-matrix`). */
+    static pdbScoreMatrix(identifier: string): string {
+        return `${apiRoutes.API_URL}/pdb/${encodeURIComponent(identifier)}/score-matrix`;
     }
 
     // not implemented

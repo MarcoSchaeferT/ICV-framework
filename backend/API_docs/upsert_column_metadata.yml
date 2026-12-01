@@ -40,9 +40,9 @@ parameters:
           type: string
           example: "Reported dengue serotype sequence count"
         availability:
-          type: integer
-          default: 0
-          example: 1
+          type: boolean
+          default: false
+          example: true
 responses:
   200:
     description: Upsert succeeded and column type aligned.
@@ -69,6 +69,15 @@ responses:
               example: "relationName and columnName are required."
   500:
     description: Database error or incompatible `ALTER TABLE ... TYPE` cast.
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+  503:
+    description: Database unavailable while updating column metadata.
     content:
       application/json:
         schema:

@@ -13,7 +13,7 @@ Open-source, composable web framework for creating release-ready public health e
 <table style="width:100%;">
     <tr>
         <td align="center">React</td>
-        <td align="center">Node 25.8</td>
+        <td align="center">Node 26</td>
         <td align="center">Next.js</td>
         <td align="center">TypeScript</td>
         <td align="center">Tailwind CSS</td>
@@ -37,130 +37,140 @@ Open-source, composable web framework for creating release-ready public health e
         <td align="center"><img src="https://upload.wikimedia.org/wikipedia/commons/2/29/Postgresql_elephant.svg" height="25" /></td>
         <td align="center"><img src="https://d3js.org/logo.svg" height="25" /></td>
         <td align="center"><img src="https://leafletjs.com/docs/images/logo.png" height="25" /></td>
-        <td align="center"><img src="https://img.shields.io/badge/Recharts-3.8.0-0F766E" height="25" /></td>
+        <td align="center"><img src="https://img.shields.io/badge/Recharts-3.11.0-0F766E" height="25" /></td>
     </tr>
 </table>
 
+
+> [!NOTE]
+> Please consider using the [`test`](https://github.com/MarcoSchaeferT/ICV-framework/tree/test) branch: while active development takes place in a separate repository, the `test` branch is used for intermediate releases, is kept fully functional, and can contain a significantly updated and improved version of the framework.
+
+
 ## Run the tool
-To run the tool execute the following command: 
+
+First, copy `.env.example` to `.env` and adjust credentials or feature flags if needed, then start the stack:
+
 ```bash
+cp .env.example .env
 docker compose up
 ```
 
 ## Build Dependencies
 
->
 > [!NOTE]
-> If you want to further develop and/or build the tool yourself, the following dependencies are prerequisites:
-> Node, Docker, and Python have to be installed -> see versions above.
+> If you want to further develop and/or build the tool yourself, Node.js, Docker, and Python 3.12 must be installed (see versions above).
 
 ```bash
-#install packages
-npm install
-
+# install frontend packages (exact lockfile versions)
+npm ci
 ```
 
 ## Local Development
+
 > [!WARNING]
-> Ensure that the docker service is running!
+> Ensure that the Docker service is running!
 
 ```bash
-# run database & build + watch changes + run website 
+# start PostgreSQL & run Next.js + Flask in development mode
 npm run dev
 ```
 
-## Documentation
-
-The documentation portal is available at `/en/docs` and `/de/docs` and is separated by audience:
-
-- **User Guide:** task-oriented product guidance in English and German.
-- **Developer Guide:** architecture, engineering practices, REST reference, and generated TypeScript API in English.
-
-```bash
-# regenerate the public TypeScript API reference
-npm run docs:api
-
-# regenerate the API reference and start the documentation locally
-npm run docs:dev
-
-# regenerate documentation and run the TypeScript check
-npm run docs:check
-```
-
-Do not edit files under `content/docs/developer-guide/api/typescript` manually. Update TSDoc or `src/framework/index.ts` and regenerate them instead.
-
-page available at: [http://localhost:3000](http://localhost:3000) (see terminal log)
+The app is available at [http://localhost:3000](http://localhost:3000) (Flask listens on port `5222`, and Next.js proxies `/api/*` to Flask).
 
 > [!NOTE]
->or DB access and building the docker container there is an *.env* file at the root level of the repository where you can adjust the following content:
->* DATABASE_URL="postgresql://icv_user:<DB_PASSWORD>@icv-database:5333/icv-database?schema=public"
->* DATABASE_URL_SECRET="postgresql://icv_user:<DB_PASSWORD>@icv-database:5333/icv-database?schema=public"
->* DB_PASSWORD_SECRET="<DB_PASSWORD>"
+> For database access and Docker Compose configuration, copy `.env.example` to `.env` at the repository root and configure at least:
+> - `DATABASE_USER="icv_user"`
+> - `DB_PASSWORD_SECRET="<DB_PASSWORD>"`
+> - `DATABASE_URL="postgresql://icv_user:<DB_PASSWORD>@127.0.0.1:5333/icv-database?schema=public"`
 
 To run the frontend and backend in separate terminals while debugging:
+
 ```bash
-# 1. terminal:
+# 1. terminal
 npm run flask-dev
 
 # 2. terminal
 npm run next-dev
 ```
 
+## Documentation
+
+The Fumadocs documentation portal is **English-only** and available at `/en/docs/overview` (non-English portal URLs such as `/de/docs/...` permanently redirect to `/en/docs/...`). It is separated by audience:
+
+- **User Guide:** task-oriented product guidance in English.
+- **Developer Guide:** architecture, engineering practices, REST reference, and generated TypeScript and Python backend API documentation in English.
+
+The in-app quick help page remains available in English and German at `/en/docs` and `/de/docs`.
+
+```bash
+# regenerate the public TypeScript and Python API references
+npm run docs:api
+
+# regenerate the API references and start Next.js locally
+npm run docs:dev
+
+# regenerate API docs, lint hand-written docs, and run TypeScript & TSDoc checks
+npm run docs:check
+```
+
+
 ## Local Start from a Production Build
 
-Build the Next.js frontend, then start it together with the local Flask backend. The backend startup also starts the database container, as in `npm run dev`:
+Build the Next.js frontend (which also regenerates API docs), then start it together with the local Flask backend. The backend startup also starts the database container, as in `npm run dev`:
 
 ```bash
 npm run build
 npm run start
 ```
 
-# Docker
+## Docker
 
-* ## Dockerize the Application
+### Dockerize the Application
 
-    ```bash
-    # build & run the application
-    npm run docker
-    ```
-  * ### (optional) dev commands
-    * #### start containers
-        ```bash
-        # only start the already build containers: 
-        npm run docker-run
-        ```
-    * #### force a clean rebuild of the images and run containers
-        ```bash
-        # build & run
-        npm run docker-noCache
-        ```
+```bash
+# build & run the application
+npm run docker
+```
 
-    * #### individually build & run Docker containers
+### Optional Docker Commands
 
-        ```bash
-        #Build your containers: 
-        docker compose build icv-database
-        docker compose build icv-backend
-        docker compose build icv-frontend
+#### Start containers
 
-        #Run your containers (each in an individual terminal): 
-        docker compose up icv-database
-        docker compose up icv-backend
-        docker compose up icv-frontend
-        ```
+```bash
+# start the already built containers
+npm run docker-run
+```
+
+#### Force a clean rebuild of the images and run containers
+
+```bash
+# clean rebuild & run
+npm run docker-noCache
+```
+
+#### Individually build & run Docker containers
+
+```bash
+# build containers
+docker compose build icv-database
+docker compose build icv-backend
+docker compose build icv-frontend
+
+# run containers (each in an individual terminal; icv-backend depends on icv-database and icv-redis)
+docker compose up icv-database
+docker compose up icv-redis
+docker compose up icv-backend
+docker compose up icv-frontend
+```
 
 ## Inspect the Database
 
 ```bash
-# starts the database and the read-only pgweb browser
+# start the database and the read-only pgweb browser
 npm run db-view
 ```
 
 The database browser opens at [http://127.0.0.1:8081](http://127.0.0.1:8081). It is bound to the local machine and is not started by the regular `docker compose up` command.
-
-## General Info
-
-see also [next.js_docu_deployment](https://nextjs.org/docs/app/building-your-application/deploying)
 
 ## License
 
@@ -181,9 +191,9 @@ For more information about the project and funding, see: [AI-DAVis PANDEMICS](ht
 This project uses many open-source libraries and components. For a comprehensive list of all dependencies and their licenses, see [DEPENDENCIES.md](DEPENDENCIES.md).
 
 **Key Dependencies Highlights:**
-- **Frontend:** React, Next.js, Tailwind CSS (MIT/Apache-2.0)
-- **Backend:** Flask, NumPy, PostgreSQL drivers (BSD-3-Clause)
-- **UI Components:** Radix UI, Recharts, D3, Leaflet
+- **Frontend:** React, Next.js, Tailwind CSS (MIT / Apache-2.0)
+- **Backend:** Flask, NumPy (BSD-3-Clause); Gunicorn, Redis client (MIT); psycopg (LGPL-3.0)
+- **UI & Visualization Components:** Radix UI, Recharts, D3, Leaflet, deck.gl, Mol*
 - **Icons:** Font Awesome (CC BY 4.0), Game Icons (CC BY 3.0)
 - **Utilities:** Swapy (GPL-3.0), pgweb (MIT, development only)
 

@@ -49,7 +49,11 @@ _SQL_TO_METADATA_DATATYPE = {
 
 
 def _table_name(lang: str) -> str:
-    """Return the localized metadata table identifier for ``lang`` (``'en'`` or ``'de'``)."""
+    """Return the localized metadata table identifier for ``lang`` (``'en'`` or ``'de'``).
+
+    Args:
+        lang: Metadata language code ``en`` or ``de``.
+    """
     return f"column_metadata_{lang}"
 
 
@@ -127,7 +131,7 @@ def _ensure_table(cur, lang: str):
             datatype      VARCHAR NOT NULL DEFAULT 'string',
             dimension     VARCHAR,
             description   VARCHAR,
-            availability  INT DEFAULT 0,
+            availability  BOOLEAN DEFAULT TRUE,
             UNIQUE(relation_name, column_name)
         )
     """).format(sql.Identifier(table)))
@@ -227,13 +231,13 @@ def populate_column_metadata(
                             datatype = str(schema_metadata["datatype"])
                             dimension = str(schema_metadata["dimension"])
                             description = str(schema_metadata["description"])
-                            availability = int(schema_metadata["availability"])
+                            availability = bool(schema_metadata["availability"])
                         elif match:
                             # A fitting metadata entry was found in the CSV
                             datatype = match.get("datatype", "string")
                             dimension = match.get("dimension", "")
                             description = match.get("description", "")
-                            availability = int(match.get("availability", 0))
+                            availability = bool(match.get("availability", False))
                         else:
                             sql_type = resolved_types_by_column.get(
                                 sanitized_col_name, "varchar"
@@ -243,7 +247,7 @@ def populate_column_metadata(
                             )
                             dimension = ""
                             description = ""
-                            availability = 0
+                            availability = False
 
                         print(f"[populate_column_metadata] INSERT {lang}: relation='{relation_name}', col='{sanitized_col_name}', datatype='{datatype}', dimension='{dimension}'")
                         cur.execute(
@@ -277,6 +281,10 @@ class ColumnMetadataQueryParams(BaseSchema):
         ```python
         params = ColumnMetadataQueryParams(relationName="observations", lang="en")
         ```
+
+    Attributes:
+        relationName: PostgreSQL relation name selected for this operation.
+        lang: Metadata language code ``en`` or ``de``.
     """
     relationName: RelationName
     lang: LangCode = "en"
@@ -294,9 +302,13 @@ class ColumnMetadataUpsertPayload(BaseSchema):
             datatype="float",
             dimension="°C",
             description="Ambient temperature",
-            availability=1,
+            availability=True,
         )
         ```
+
+    Attributes:
+        relationName: PostgreSQL relation name selected for this operation.
+        lang: Metadata language code ``en`` or ``de``.
     """
     relationName: RelationName
     columnName: str = Field(min_length=1)
@@ -312,8 +324,8 @@ class ColumnMetadataUpsertPayload(BaseSchema):
     description: Optional[str] = ""
     """Human-readable description."""
 
-    availability: int = 0
-    """Availability flag (0 or 1)."""
+    availability: bool = False
+    """Availability flag indicating whether the column is enabled for visualization."""
 
 
 class ColumnMetadataBulkItem(BaseSchema):
@@ -326,7 +338,7 @@ class ColumnMetadataBulkItem(BaseSchema):
             datatype="float",
             dimension="°C",
             description="Ambient temperature",
-            availability=1,
+            availability=True,
         )
         ```
     """
@@ -342,8 +354,8 @@ class ColumnMetadataBulkItem(BaseSchema):
     description: Optional[str] = ""
     """Human-readable description."""
 
-    availability: int = 0
-    """Availability flag (0 or 1)."""
+    availability: bool = False
+    """Availability flag indicating whether the column is enabled for visualization."""
 
 
 class ColumnMetadataBulkUpsertPayload(BaseSchema):
@@ -359,6 +371,10 @@ class ColumnMetadataBulkUpsertPayload(BaseSchema):
             ],
         )
         ```
+
+    Attributes:
+        relationName: PostgreSQL relation name selected for this operation.
+        lang: Metadata language code ``en`` or ``de``.
     """
     relationName: RelationName
     lang: LangCode = "en"
@@ -418,6 +434,7 @@ def get_column_metadata():
                     column_name = str(row_dict.get("column_name", ""))
                     if is_enso_suitability_column(column_name) and not row_dict.get("dimension"):
                         row_dict["dimension"] = "%"
+                    row_dict["availability"] = bool(row_dict.get("availability"))
                     rows.append(row_dict)
         return jsonify(rows)
     except Exception as e:
@@ -489,7 +506,6 @@ def upsert_column_metadata():
                 _alter_column_type(cur, payload.relationName, payload.columnName, payload.datatype)
                 conn.commit()
         response_cache.invalidate(payload.relationName)
-        response_cache.invalidate("__all_relations__")
         return jsonify({"success": True, "id": row_id})
     except Exception as e:
         return db_error_response(e)
@@ -560,7 +576,6 @@ def bulk_upsert_column_metadata():
                     _alter_column_type(cur, payload.relationName, col.columnName, col.datatype)
                 conn.commit()
         response_cache.invalidate(payload.relationName)
-        response_cache.invalidate("__all_relations__")
         return jsonify({"success": True, "count": len(payload.columns)})
     except Exception as e:
         return db_error_response(e)

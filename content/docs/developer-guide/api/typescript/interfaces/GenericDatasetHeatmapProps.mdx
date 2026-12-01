@@ -1,0 +1,94 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: GenericDatasetHeatmapProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Props specific to the generic dataset/database heatmap branch (`layoutTemplates` / `SidebarRight`).
+
+## Extended by
+
+- [`GenericHeatmapProps`](GenericHeatmapProps)
+
+## Properties
+
+### dataURL?
+
+> `optional` **dataURL?**: `string`
+
+Encoded database API URL produced by `apiRoutes.fetchDbData`.
+
+#### Default Value
+
+```ts
+""
+```
+
+***
+
+### relationName?
+
+> `optional` **relationName?**: `string`
+
+Optional database relation name (used directly or combined with column selectors).
+
+***
+
+### xKey?
+
+> `optional` **xKey?**: `string`
+
+Column name mapped to the X axis when parsing database records.
+
+#### Default Value
+
+```ts
+"x"
+```
+
+***
+
+### yKey?
+
+> `optional` **yKey?**: `string`
+
+Column name mapped to the Y axis when parsing database records.
+
+#### Default Value
+
+```ts
+"y"
+```
+
+***
+
+### valueKey?
+
+> `optional` **valueKey?**: `string`
+
+Column name mapped to the numeric cell value when parsing database records.
+
+#### Default Value
+
+```ts
+"value"
+```
+
+***
+
+### showControls?
+
+> `optional` **showControls?**: `boolean`
+
+Toggles the X / Y / Value / Color toolbar (defaults to `true` in `ChartDatasetProvider` explorer mode).
+
+***
+
+### rowLimit?
+
+> `optional` **rowLimit?**: `number` \| `null`
+
+Maximum number of rows requested when querying via `relationName` or `ChartDatasetProvider`.

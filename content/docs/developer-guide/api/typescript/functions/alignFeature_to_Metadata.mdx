@@ -73,7 +73,7 @@ Features missing from the metadata dictionary issue a single console warning per
 import { alignFeature_to_Metadata, type MetadataRecord } from "@/framework";
 
 const metaData: MetadataRecord = {
-  temp_kelvin: { valuename: "temp_kelvin", dimension: "K", description: "Surface temperature", availability: "2020" }
+  temp_kelvin: { valuename: "temp_kelvin", dimension: "K", description: "Surface temperature", availability: true }
 };
 const { value, unit } = alignFeature_to_Metadata(300.15, "temp_kelvin", metaData, true);
 // Returns { value: 27, unit: "°C" }

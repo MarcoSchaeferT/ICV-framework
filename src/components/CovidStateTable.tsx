@@ -1,7 +1,8 @@
 "use client";
 
+import { COVID_STATES_RELATION } from "@/app/covidStates";
+import { handleCovidTableRowClick } from "@/app/[locale]/covidDashboard/interaction";
 import stateMappersGermany from "@/app/helpers";
-import { COVID_STATES_RELATION, getCovidStateMapId } from "@/app/covidStates";
 import { useInterfaceContext } from "@/components/contexts/InterfaceContext";
 import DataTableComponent from "@/components/DataTable";
 import { CardPropsClass } from "@/components/layout/CardWrapper";
@@ -19,11 +20,9 @@ export default function CovidStateTable({ cardProps }: { cardProps: CardPropsCla
       rowKeyColumn="idbundesland"
       selectedRowColumn="idbundesland"
       selectedRowValue={selectedStateCode > 0 ? String(selectedStateCode).padStart(2, "0") : undefined}
-      onClickEvent={(row) => {
-        context.setTableRow(row);
-        const mapId = getCovidStateMapId(row.original);
-        if (mapId !== -1) context.setSelectedStateID(mapId);
-      }}
+      onClickEvent={(row) =>
+        handleCovidTableRowClick(row, context.setTableRow, context.setSelectedStateID)
+      }
     />
   );
 }

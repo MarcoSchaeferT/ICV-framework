@@ -1,0 +1,45 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: ViewCard
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+> `const` **ViewCard**: `React.FC`\<[`ViewCardProps`](../interfaces/ViewCardProps)\>
+
+Declarative, type-safe card component for [SwapyGrid](SwapyGrid) and [ViewPageShell](ViewPageShell).
+
+## Param
+
+**props**
+
+Card slot identity, grid span, header metadata, MDX info component, and child visualization.
+
+## Returns
+
+A Swapy-enabled grid card with an isolated loading-spinner context and contextual help popover.
+
+## Remarks
+
+Eliminates manual `CardPropsClass` instantiation and imperative `.infoCard` mutation in view pages while
+preserving the underlying `SGridPlotCard` and `CardWrapper` contracts (including `.gridPlotCardContent` resize detection).
+
+## Example
+
+```tsx
+import { ViewCard } from "@/framework";
+
+export function UncertaintyMapCard() {
+  return (
+    <ViewCard
+      id="map-overview"
+      span={[5, 24]}
+      title="Global Coefficient of Variation Map"
+    >
+      <div id="uncertainty-map-canvas" />
+    </ViewCard>
+  );
+}
+```

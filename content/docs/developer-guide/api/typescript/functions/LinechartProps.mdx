@@ -7,9 +7,9 @@ title: LinechartProps
 
 ***
 
-> **LinechartProps**(`chartName`, `dataURL?`, `locale?`, `translations?`, `isDummyMode?`, `yDomain?`, `dataMode?`, `rowLimit?`): [`LinechartProps`](../interfaces/LinechartProps)
+> **LinechartProps**(`chartName`, `isDummyMode?`, `yDomain?`, `isLinked?`, `data?`): [`LinechartProps`](../interfaces/LinechartProps)
 
-Creates a complete temporal line-chart configuration.
+Creates a standard temporal/continuous line-chart configuration object.
 
 ## Parameters
 
@@ -19,50 +19,32 @@ Creates a complete temporal line-chart configuration.
 
 Stable chart/container identifier.
 
-### dataURL?
-
-`string` = `""`
-
-Encoded database API URL.
-
-### locale?
-
-`string` = `"en"`
-
-Locale for labels and number formatting.
-
-### translations?
-
-`any` = `{}`
-
-`next-intl` translator for the chart namespace.
-
 ### isDummyMode?
 
 `boolean` = `false`
 
-Uses bundled demonstration data.
+Renders built-in demonstration records when `true`.
 
 ### yDomain?
 
 \[`number`, `number`\]
 
-Optional fixed Y-axis extent.
+Optional fixed numeric `[min, max]` extent for the Y axis.
 
-### dataMode?
+### isLinked?
 
-`"linked"` \| `"generic"` = `"linked"`
+`boolean` = `true`
 
-`linked` uses the Vis. Interface selection; `generic` uses the shared dataset chart.
+Enables cross-view selection highlights and interaction callbacks.
 
-### rowLimit?
+### data?
 
-`number` \| `null`
+[`ChartPoint`](../interfaces/ChartPoint)[]
 
-Optional maximum rows for generic mode.
+Optional externally prepared chart points.
 
 ## Returns
 
 [`LinechartProps`](../interfaces/LinechartProps)
 
-Configuration accepted by `LinechartComponent`.
+Standard line-chart props object ready for [LinechartComponent](LineChart).

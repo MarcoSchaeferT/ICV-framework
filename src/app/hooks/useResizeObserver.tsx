@@ -1,10 +1,26 @@
 
 import React from 'react';
-
-
-// modified version of: https://www.npmjs.com/package/@react-hook/resize-observer
-import useResizeObserver from "@react-hook/resize-observer";
 import { useDebounceCallback } from "@react-hook/debounce";
+
+function useNativeResizeObserver(
+    element: HTMLElement | null,
+    onResize: (entry: ResizeObserverEntry) => void,
+): void {
+    const callbackRef = React.useRef(onResize);
+    React.useEffect(() => {
+        callbackRef.current = onResize;
+    }, [onResize]);
+
+    React.useEffect(() => {
+        if (!element || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver((entries) => {
+            const first = entries[0];
+            if (first) callbackRef.current(first);
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [element]);
+}
 
 /**
  * Pixel dimensions structure returned by resize observers.
@@ -37,7 +53,7 @@ export const useSizeWatchDebounced = (element: HTMLElement | null): Size | undef
 
     const onResize = useDebounceCallback(setSize, 1000);
 
-    useResizeObserver(element, (entry) => onResize(entry.contentRect));
+    useNativeResizeObserver(element, (entry) => onResize(entry.contentRect));
 
     return size;
 };
@@ -100,7 +116,7 @@ const SizeHook = ({
         setSize(nextSize);
     }, [setSize, sizeRef]);
 
-    useResizeObserver(element, handleResize);
+    useNativeResizeObserver(element, handleResize);
     return null;
 };
 

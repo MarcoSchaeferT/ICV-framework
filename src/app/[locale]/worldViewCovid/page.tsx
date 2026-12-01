@@ -1,19 +1,13 @@
 
 "use client";
 
-import { useRef, useEffect } from 'react'
 import {apiRoutes } from "@/app/api_routes";
-import { InterfaceContextProvider } from '@/components/contexts/InterfaceContext';
 import { useRkiPreparation } from '@/app/hooks/useRkiPreparation';
-import SGridPlotCard from '@/components/layout/SwapyGridPlotCard';
-import { CardPropsClass } from '@/components/layout/CardWrapper';
+import { ViewPageShell, SwapyGrid, ViewCard } from '@/components/layout/ViewComposition';
 import LeafD3MapLayerComponent, {LeafD3MapLayerProps}  from '@/components/plots/maps/LeafD3Map';
-import { availableColorMapsNames } from '@/components/plots/maps/constants';
-import { createSwapy, Swapy } from 'swapy';
+import { availableColorMapsNames } from '@/components/plots/colorMaps';
 import { useTranslations, useLocale } from "next-intl";
 import { t_richConfig } from "@/app/const_store";
-import { useUIContext } from '@/components/contexts/UIContext';
-import { ViewMainInfoComponent } from '@/components/ViewPageMainInfo';
 import { MDXContentProvider } from '@messages/markdown/MDXContentProvider';
 import { Locale } from '@/i18n/routing';
 
@@ -26,13 +20,10 @@ import { Locale } from '@/i18n/routing';
  * existing fallback for Germany values.
  */
 export default function Home() {
-  const UI_contextT = useUIContext();
   const t = useTranslations("page_covidWorldView");
   const locale = useLocale() as Locale;
   let md = MDXContentProvider[locale];
   const { status: aggregationStatus, error: aggregationError, retry: retryAggregation } = useRkiPreparation(true);
-
-  const layoutSizes = UI_contextT.layoutDims;
 
   // set up the map props
   let worldMapProsp = LeafD3MapLayerProps();
@@ -103,81 +94,42 @@ export default function Home() {
   p2.mapDataSets.isSequenceMetaData = false;
   p2.mapUIsettings.defaultFeatureName = "cumulative_confirmed";
   p2.mapDataSets.isCityNames = false;
-  // Detail map (zoom=4.4 >= 4) => subregion-level data
-  p2.mapUIsettings.isCountryLevelData = false;
-  p2.mapUIsettings.isSubregionLevelData = true;
+  // Detail map starts at zoom=3.1 (< zoomBreakpoint=4) => country-level initially, switching to subregion-level on zoom >= 4
+  p2.mapUIsettings.isCountryLevelData = true;
+  p2.mapUIsettings.isSubregionLevelData = false;
   p2.mapStyles.backgroundColor = "rgb(215, 234, 245)";
   p2.mapUIsettings.areSettingsOpen = false;
 
 
 
 
-   // set up swapy (client side only)
-     const swapyRef = useRef<Swapy | null>(null)
-     const swapContainerRef = useRef<HTMLDivElement>(null)
-     useEffect(() => {
-       const container =swapContainerRef.current;
-       console.log("container", container)
-       if (container) {
-         swapyRef.current = createSwapy(container,{
-           animation: 'dynamic', // dynamic or spring or none
-           manualSwap: false,
-           swapMode: 'hover', //'hover' | 'drop';;
-           autoScrollOnDrag: true,
-           // dragAxis: 'x',
-           // dragOnHold: true
-         })
-         swapyRef.current.enable(true)
-   
-         return () => {
-           // Destroy the swapy instance on component destroy
-           swapyRef.current?.destroy()
-         }
-       };
-     }, [aggregationStatus]);
-  
+  const overviewHeading = t.rich('headingOverview', {...t_richConfig})?.toString() || '';
+  const detailHeading = t.rich('headingDetailView', {...t_richConfig})?.toString() || '';
 
-  // build the page
- 
-    let d3MapCardProps_overview = CardPropsClass(
-      t.rich('headingOverview', {...t_richConfig})?.toString() || '',
-      t.rich('headingOverview', {...t_richConfig})?.toString() || '',"","");
-    let d3MapCardProps2_overveiwDetail = CardPropsClass(
-      t.rich('headingDetailView', {...t_richConfig})?.toString() || '',
-      t.rich('headingDetailView', {...t_richConfig})?.toString() || '',"","");
-
-    return (
-    <>
-      <main className="flex max-h-fit flex-col items-center justify-between " style={{paddingTop: layoutSizes.gapSize}}>
-      <InterfaceContextProvider>
-      <ViewMainInfoComponent heading={t('mainInfo.heading')} mdxContent={md.pages.CovidWorldView.mainInfo} />
-        {aggregationStatus === 'loading' && <p role="status" className="p-6">{t('preparing')}</p>}
-        {aggregationStatus === 'error' && (
-          <div role="alert" className="p-6">
-            <p>{t('preparationError')}: {aggregationError}</p>
-            <button type="button" className="mt-2 underline" onClick={retryAggregation}>{t('retry')}</button>
-          </div>
-        )}
-        {aggregationStatus !== 'loading' && <>
-        {/*** START: grid layout ***/}
-        <div ref={swapContainerRef} className={`w-full grid grid-cols-6 `} style={{
-              gridTemplateRows: `repeat(auto-fill, minmax(${layoutSizes.rowSpanSize}vh, ${layoutSizes.rowSpanSize}vh))`,
-              gap: `${layoutSizes.gapSize}px`,
-              height: `calc(110vh - ${layoutSizes.topNavbarHeight}px - ${layoutSizes.gapSize}px)`,
-              
-             paddingRight: `${layoutSizes.gapSize}px`,
-             paddingLeft: `${layoutSizes.gapSize}px`,
-            }}>
-              {/*** Grid Cells ***/}
-
-              <SGridPlotCard rowColSpan={[9,4]}  cardProps={d3MapCardProps_overview}><LeafD3MapLayerComponent props={worldMapProsp}/></SGridPlotCard>
-              <SGridPlotCard rowColSpan={[9,2]}  cardProps={d3MapCardProps2_overveiwDetail}><LeafD3MapLayerComponent props={mapPropsWorld2}/></SGridPlotCard>
-
-            </div>
-        </>}
-      </InterfaceContextProvider>
-      </main>
-    </>
+  return (
+    <ViewPageShell
+      heading={t('mainInfo.heading')}
+      infoMdx={md.pages.CovidWorldView.mainInfo}
+      disableGrid
+    >
+      {aggregationStatus === 'loading' && <p role="status" className="p-6">{t('preparing')}</p>}
+      {aggregationStatus === 'error' && (
+        <div role="alert" className="p-6">
+          <p>{t('preparationError')}: {aggregationError}</p>
+          <button type="button" className="mt-2 underline" onClick={retryAggregation}>{t('retry')}</button>
+        </div>
+      )}
+      {aggregationStatus !== 'loading' && (
+        <SwapyGrid viewportHeightVh={110}>
+          <ViewCard id={overviewHeading} span={[9, 16]} title={overviewHeading}>
+            <LeafD3MapLayerComponent props={worldMapProsp} />
+          </ViewCard>
+          <ViewCard id={detailHeading} span={[9, 8]} title={detailHeading}>
+            <LeafD3MapLayerComponent props={mapPropsWorld2} />
+          </ViewCard>
+        </SwapyGrid>
+      )}
+    </ViewPageShell>
   );
 }
 

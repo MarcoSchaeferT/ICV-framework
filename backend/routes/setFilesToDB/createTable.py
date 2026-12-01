@@ -1,4 +1,4 @@
-"""Infer upload column types and replace PostgreSQL table schemas.
+"""Infer upload column types and prepare PostgreSQL staging tables.
 
 The upload path treats each CSV as a complete snapshot, including rolling
 ENSO forecast columns that may change between uploads.
@@ -6,15 +6,15 @@ ENSO forecast columns that may change between uploads.
 
 import csv
 import re
-import psycopg
 from functools import lru_cache
 csv.field_size_limit(100000000)
 from typing import Optional
 # custom modules
 from backend.metadata_utils import loadMetadataCSV
-from backend.routes.setFilesToDB.parseCSVdata import ParsedData, stream_csv_rows
-from backend.routes.setFilesToDB.db_utils import get_db_connection_params, SQL_DATATYPES
+from backend.routes.setFilesToDB.parseCSVdata import ParsedData, stream_csv_records
+from backend.routes.setFilesToDB.db_utils import get_db_connection, SQL_DATATYPES
 from backend.routes.processData.enso_schema import is_enso_numeric_column
+from backend.upload_staging import require_upload_staging_relation
 
 
 # ---------------------------------------------------------------------------
@@ -32,12 +32,20 @@ _DATE_PATTERNS: list[re.Pattern] = [
 
 
 def _looks_like_date(value: str) -> bool:
-    """Return True if *value* matches a common date format."""
+    """Return True if *value* matches a common date format.
+
+    Args:
+        value: Non-empty CSV text tested against supported date formats.
+    """
     return any(p.match(value) for p in _DATE_PATTERNS)
 
 
 def _classify_value(value: str) -> str:
-    """Classify a single non-empty string value as int, float, date, or string."""
+    """Classify a single non-empty string value as int, float, date, or string.
+
+    Args:
+        value: Non-empty CSV field text to classify as int, float, date, or string.
+    """
     stripped = value.strip()
     if not stripped:
         return "empty"
@@ -72,6 +80,9 @@ def _resolve_type(counts: dict[str, int]) -> str:
        (ints are promotable to floats)
     3. If ≥ 80 % of non-empty values look like dates → ``date``
     4. Otherwise → ``string``
+
+    Args:
+        counts: Counts of sampled CSV values by inferred datatype.
     """
     total = sum(v for k, v in counts.items() if k != "empty")
     if total == 0:
@@ -121,9 +132,8 @@ def infer_column_types(data: ParsedData) -> dict[str, str]:
     votes: dict[str, dict[str, int]] = {col: {} for col in columns_to_infer}
 
     rows_sampled = 0
-    for row, _ in stream_csv_rows(data.file_path):
-        for col in columns_to_infer:
-            value = row.get(col, "")
+    for row_values, _ in stream_csv_records(data.file_path, columns_to_infer):
+        for col, value in zip(columns_to_infer, row_values):
             classification = _classify_value(value)
             votes[col][classification] = votes[col].get(classification, 0) + 1
         rows_sampled += 1
@@ -144,7 +154,11 @@ def infer_column_types(data: ParsedData) -> dict[str, str]:
 
 
 def prepare_column_types(data: ParsedData) -> tuple[dict[str, str], list[str]]:
-    """Infer and resolve SQL types once for the complete upload pipeline."""
+    """Infer and resolve SQL types once for the complete upload pipeline.
+
+    Args:
+        data: ParsedData containing CSV headings and the source file path for type inference.
+    """
     if data.inferred_types is None:
         data.inferred_types = infer_column_types(data)
     if not data.column_sql_types:
@@ -156,26 +170,24 @@ def prepare_column_types(data: ParsedData) -> tuple[dict[str, str], list[str]]:
 
 
 # ---------------------------------------------------------------------------
-# Table creation
+# Staged table creation and publication
 # ---------------------------------------------------------------------------
 
-async def createTable(data: ParsedData) -> Optional[dict]:
-    """Replace the dataset table with a schema derived from the uploaded file.
+async def createTable(data: ParsedData, staging_table: str) -> Optional[dict]:
+    """Create an unpublished table with the uploaded file's inferred schema.
 
-    ``DROP`` and ``CREATE`` run in the same transaction.  If creation fails,
-    PostgreSQL rolls the drop back and keeps the previous table intact.
+    The public relation is left untouched. Failed creation rolls back; later
+    ingestion and country assignment happen before atomic publication.
     Column types come from static metadata, a sample of up to 1,000 rows,
     exact ENSO column rules, or ``varchar`` as a fallback. Returns ``None``
     on success or a ``{"error": ...}`` dictionary on failure.
-    """
-    try:
-        conn_params = get_db_connection_params()
-    except Exception as e:
-        print("ERROR getting connection params", e)
-        return {"error": "connecting to database: " + str(e)}
-       
 
-    db_name = data.db_name
+    Args:
+        data: ParsedData describing the uploaded CSV and destination relation.
+        staging_table: Unique temporary relation created for this file.
+    """
+    require_upload_staging_relation(staging_table)
+
     sanitized_column_names = data.sanitized_column_names
 
     # Infer types for columns not present in the metadata CSV.
@@ -196,26 +208,73 @@ async def createTable(data: ParsedData) -> Optional[dict]:
                 )
             )
 
-        drop_query = sql.SQL("DROP TABLE IF EXISTS {}").format(
-            sql.Identifier(db_name)
-        )
         create_query = sql.SQL(
             "CREATE TABLE {} (id SERIAL PRIMARY KEY, {})"
         ).format(
-            sql.Identifier(db_name),
+            sql.Identifier(staging_table),
             sql.SQL(", ").join(columns_sql),
         )
 
-        with psycopg.connect(**conn_params) as conn:
+        with get_db_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute(drop_query)
                 cur.execute(create_query)
+            conn.commit()
 
     except Exception as e:
-        print(f"ERROR replacing table '{db_name}': {e}")
-        return {"error": "ERROR replacing table: " + str(e)}
+        print(f"ERROR creating upload staging table '{staging_table}': {e}")
+        return {"error": "ERROR creating upload staging table: " + str(e)}
 
     return None
+
+
+def publish_staging_table(staging_table: str, relation_name: str) -> None:
+    """Atomically replace one public relation with its completed upload.
+
+    A relation-scoped PostgreSQL advisory transaction lock serializes
+    publication across workers even if the optional Redis processing lock
+    expires or is unavailable. PostgreSQL restores the old relation if either
+    the DROP or rename fails. Concurrent full uploads publish in completion
+    order; the last successful publication becomes visible.
+
+    Args:
+        staging_table: Completed unpublished relation to publish.
+        relation_name: Public dataset relation to replace.
+    """
+    from psycopg import sql
+
+    require_upload_staging_relation(staging_table)
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT pg_advisory_xact_lock(hashtext('davis_upload'), hashtext(%s))",
+                (relation_name,),
+            )
+            cur.execute(
+                sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(relation_name))
+            )
+            cur.execute(
+                sql.SQL("ALTER TABLE {} RENAME TO {}").format(
+                    sql.Identifier(staging_table), sql.Identifier(relation_name)
+                )
+            )
+        conn.commit()
+
+
+def discard_staging_table(staging_table: str) -> None:
+    """Remove an unpublished table after failure or an already-published one.
+
+    Args:
+        staging_table: Upload relation to discard, never a public relation.
+    """
+    from psycopg import sql
+
+    require_upload_staging_relation(staging_table)
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(staging_table))
+            )
+        conn.commit()
 
 
 
@@ -238,6 +297,10 @@ def getColumnSQLdataType(orignalCol: str, inferred_types: Optional[dict[str, str
     1. Static metadata (CSV / in-memory cache).
     2. ``inferred_types`` dict (populated by ``infer_column_types``).
     3. Fallback: ``varchar``.
+
+    Args:
+        orignalCol: Original CSV column heading before name sanitization.
+        inferred_types: SQL type decisions inferred from sampled CSV values.
     """
     metadata = loadMetadata()
 

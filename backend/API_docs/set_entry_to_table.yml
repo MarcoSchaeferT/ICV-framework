@@ -34,7 +34,7 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               description: Error message.
   500:
@@ -44,7 +44,7 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               description: Detailed error message including the SQL error.
               example: "Error inserting data into table: invalid input syntax"
@@ -55,6 +55,15 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               example: "Table 'missing_table' does not exist. Please create the table first."
+  503:
+    description: Database unavailable during table write.
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string

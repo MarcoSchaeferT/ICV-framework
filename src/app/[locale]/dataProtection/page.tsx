@@ -1,5 +1,3 @@
-"use client";
-
 import MdxLayout from '@/mdx-layout'
 import { useLocale } from 'next-intl'
 import { MDXContentProvider } from '@messages/markdown/MDXContentProvider'

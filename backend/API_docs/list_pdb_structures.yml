@@ -1,0 +1,92 @@
+tags:
+  - Molecular Structures Endpoints
+summary: List stored PDB structure metadata
+description: >-
+  Returns metadata for all PDB structures stored in `pdb_structures` without the
+  full `pdb_content` text payload so that structure lists load quickly even with
+  thousands of peptides.
+responses:
+  200:
+    description: Array of PDB structure metadata records ordered by `residue_count DESC`
+    content:
+      application/json:
+        schema:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+                example: 1
+              filename:
+                type: string
+                example: "1crn.pdb"
+              structure_name:
+                type: string
+                example: "1crn"
+              title:
+                type: string
+                example: "WATER STRUCTURE OF A HYDROPHOBIC PROTEIN AT ATOMIC RESOLUTION"
+              header:
+                type: string
+                example: "PLANT PROTEIN                           17-APR-81   1CRN"
+              sequence:
+                type: string
+                example: "TTCCPSIVARSNFNVCRLPGTPEAICATYTGCIIIPGATCPGDYAN"
+              chains:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    chain_id:
+                      type: string
+                      example: "A"
+                    residue_count:
+                      type: integer
+                      example: 46
+                    sequence:
+                      type: string
+                      example: "TTCCPSIVARSNFNVCRLPGTPEAICATYTGCIIIPGATCPGDYAN"
+              residue_count:
+                type: integer
+                example: 46
+              atom_count:
+                type: integer
+                example: 327
+              file_size:
+                type: integer
+                example: 28940
+              has_score_matrix:
+                type: boolean
+                example: false
+              score_matrix_min:
+                type: number
+                nullable: true
+                example: 0.0
+              score_matrix_max:
+                type: number
+                nullable: true
+                example: 0.942
+              uploaded_at:
+                type: string
+                format: date-time
+                example: "2026-11-13T14:00:00+00:00"
+  500:
+    description: Database error while listing PDB structures
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+  503:
+    description: Database unavailable while listing PDB structures
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+

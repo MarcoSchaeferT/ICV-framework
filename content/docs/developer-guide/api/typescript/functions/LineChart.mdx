@@ -7,15 +7,13 @@ title: LineChart
 
 ***
 
-> **LineChart**(`props`): `Element`
+> **LineChart**(`__namedParameters`): `Element`
 
-Chooses the generic or spatially linked line-chart implementation.
+Standard temporal/continuous line chart backed by [StandardCartesianChart](StandardCartesianChart).
 
 ## Parameters
 
-### props
-
-Chart configuration; `dataMode` selects the implementation.
+### \_\_namedParameters
 
 #### chartProps
 
@@ -24,10 +22,3 @@ Chart configuration; `dataMode` selects the implementation.
 ## Returns
 
 `Element`
-
-A generic row-oriented chart or a linked time-series chart.
-
-## Remarks
-
-Defaults to `dataMode = "linked"` when omitted. Generic mode uses the relation shared by `ChartDatasetProvider`;
-linked mode uses the supplied data URL and `InterfaceContext` selections.

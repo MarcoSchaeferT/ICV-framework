@@ -4,12 +4,15 @@ summary: Get map GeoJSON data by name
 description: |
   Returns GeoJSON data for various geographical boundaries based on the provided `mapName` parameter.
   Supported maps include Germany (states/districts), USA, World, and Capitals.
+  Responses are cached per worker, gzip-compressed when accepted by the client,
+  and include `Cache-Control` and `Vary: Accept-Encoding` headers.
 parameters:
   - name: mapName
     in: query
     type: string
     required: true
     description: The identifier for the map data to be retrieved.
+    example: germany_map_states
     enum:
       - germany_map_states
       - germany_map_districts
@@ -29,7 +32,7 @@ responses:
       properties:
         error:
           type: string
-          example: "ERROR: No mapName provided!"
+          example: "No mapName provided!"
   404:
     description: Unknown mapName.
     schema:
@@ -37,7 +40,7 @@ responses:
       properties:
         error:
           type: string
-          example: "ERROR: Map 'unknown' not found!"
+          example: "Map 'unknown' not found!"
   500:
     description: Internal server error reading map data
     schema:
@@ -45,4 +48,4 @@ responses:
       properties:
         error:
           type: string
-          example: "ERROR reading map data for germany_map_states: ..."
+          example: "Error reading map data for germany_map_states"

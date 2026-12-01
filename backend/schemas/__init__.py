@@ -3,7 +3,6 @@
 from .common import (
     BaseSchema,
     CellId,
-    ImagePath,
     LangCode,
     MapName,
     MessageResponse,
@@ -15,7 +14,6 @@ from .common import (
 __all__ = [
     "BaseSchema",
     "CellId",
-    "ImagePath",
     "LangCode",
     "MapName",
     "MessageResponse",

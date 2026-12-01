@@ -63,27 +63,20 @@ const LatLngZoomLegend: React.FC<LatLngZoomLegendProps> = ({
 
     return (
         <div
+            className="hidden @[340px]/map:block max-w-[calc(100%-7.5rem)] rounded-md border border-slate-400/70 bg-white/85 px-2 py-1 text-center text-[11px] leading-tight text-slate-900 shadow-xs backdrop-blur-[2px] tabular-nums whitespace-nowrap"
             style={{
                 position: "absolute",
                 bottom: scaleLegDims.posY - 1,
                 left: scaleLegDims.width + scaleLegDims.posX + 4,
-                height: scaleLegDims.height + 1,
-                background: "rgba(255, 255, 255, 0.7)",
-                color: "black",
-                fontSize: "10px",
-                padding: "2px 6px",
-                borderRadius: "6px",
                 zIndex: 50,
                 pointerEvents: "none",
-                textAlign: "center",
-                border: "1px solid #454444af",
                 boxSizing: "border-box",
             }}
         >
-            <div className="grid grid-cols-3 gap-0 w-full text-center overflow-hidden">
-                <div className="font-bold">Lat</div>
-                <div className="font-bold">Lng</div>
-                <div className="font-bold">Zoom</div>
+            <div className="grid grid-cols-3 gap-x-2 w-full text-center overflow-clip">
+                <div className="font-semibold text-slate-600">Lat</div>
+                <div className="font-semibold text-slate-600">Lng</div>
+                <div className="font-semibold text-slate-600">Zoom</div>
                 <div>{latitude.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</div>
                 <div>{longitude.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</div>
                 <div>{zoom.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</div>

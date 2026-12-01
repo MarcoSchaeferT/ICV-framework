@@ -20,6 +20,49 @@ Return a running background event loop owned by the current worker.
 Gunicorn preloads modules before forking, so a PID change discards an
 inherited loop and starts a new daemon thread in the child process.
 
+### `_UploadRequestError`
+
+```python
+class _UploadRequestError(Exception)
+```
+
+Recoverable client/server error raised while validating or finalizing an upload batch.
+
+#### `_UploadRequestError.__init__`
+
+```python
+def __init__(self, message: str, status_code: int) -> None
+```
+
+Initialize an upload validation error with an HTTP status code.
+
+**Parameters**
+
+<TypeTable type={{"message": {"type": "str", "required": true, "description": "Human-readable error detail returned in the JSON response."}, "status_code": {"type": "int", "required": true, "description": "HTTP status code associated with the failure."}}} />
+
+### `_finalize_uploaded_files`
+
+```python
+def _finalize_uploaded_files(upload_dir: Path) -> list[Path]
+```
+
+Flush streamed multipart files in `upload_dir` or raise `_UploadRequestError`.
+
+**Parameters**
+
+<TypeTable type={{"upload_dir": {"type": "Path", "required": true, "description": "Request-scoped temporary directory receiving the streamed upload files."}}} />
+
+### `_prepare_upload_batch`
+
+```python
+def _prepare_upload_batch() -> tuple[str, Path, list[Path]]
+```
+
+Create a request-scoped upload directory and finalize streamed multipart files.
+
+Removes `upload_dir` if multipart parsing, client disconnect, or file
+finalization fails before background processing takes ownership.
+
 ### `setFilesToDB`
 
 **HTTP Endpoint:** `POST` `/api/setFilesToDB` — Upload CSV files to database (REST Endpoints)
@@ -28,7 +71,7 @@ inherited loop and starts a new daemon thread in the child process.
 
 **OpenAPI Request Parameters**
 
-<TypeTable type={{"files (formData)": {"type": "file", "required": true, "description": "One or more CSV files to upload to the database. Files are temporarily saved before being processed and inserted into the database."}}} />
+<TypeTable type={{"files (formData)": {"type": "file", "required": true, "description": "One or more CSV files to upload to the database. Files are temporarily saved before being processed and inserted into the database. (Example: `mosquito_data.csv`)"}}} />
 
 **OpenAPI Responses**
 
@@ -59,7 +102,7 @@ Bad request - no files provided or invalid request
 
 ```json
 {
-  "ERROR": "<string>"
+  "error": "<string>"
 }
 ```
 
@@ -72,7 +115,7 @@ Error finalizing a streamed upload file before background processing starts.
 
 ```json
 {
-  "ERROR": "Error finalizing file: Upload stream has no filesystem destination"
+  "error": "Error finalizing file: Upload stream has no filesystem destination"
 }
 ```
 
@@ -98,7 +141,7 @@ background error. The work directory is removed after either outcome.
 
 ## `backend/routes/setFilesToDB/uploadFileToDB.py`
 
-Replace one uploaded relation and finish its metadata and country indexes.
+Build an uploaded relation privately and publish it after processing.
 
 ### `uploadFileToDB`
 
@@ -106,21 +149,19 @@ Replace one uploaded relation and finish its metadata and country indexes.
 async def uploadFileToDB(file_path: Path, upload_id: str)
 ```
 
-Ingest one CSV snapshot under a cross-worker filename lock.
+Ingest one CSV snapshot before atomically publishing its relation.
 
 
 **Returns**
 
 `None` on success or a dict containing `error` or `restart`.
 
-Replaces the relation schema, streams row insertion, populates column
-metadata, optionally assigns countries with Shapely, and invalidates
-relation-scoped cache entries. The file-name processing lock is shared
-across workers when Redis is available and released even on failure.
-A metadata-population exception is logged and does not stop ingestion;
-a country-assignment exception becomes a processing error.
-Schema replacement and COPY are separate transactions, so a later error
-does not restore the prior table. Cache invalidation runs on success.
+The public relation stays intact while a private table receives the CSV
+rows and optional country assignments. Publication swaps the completed
+table into place in one PostgreSQL transaction. Filename and relation
+locks use Redis across workers when available; publication also uses a
+PostgreSQL advisory lock. Cache invalidation immediately follows publish.
+Metadata enrichment remains best-effort after publication.
 
 **Parameters**
 
@@ -136,7 +177,7 @@ Pass through error or restart result dictionaries.
 
 **Parameters**
 
-<TypeTable type={{"result": {"type": "Any", "required": true}}} />
+<TypeTable type={{"result": {"type": "Any", "required": true, "description": "Result dictionary whose error state is checked."}}} />
 
 ## `backend/routes/setFilesToDB/db_utils.py`
 
@@ -154,7 +195,7 @@ Return True if an exception indicates the database server is stopped or unreacha
 
 **Parameters**
 
-<TypeTable type={{"e": {"type": "Exception", "required": true}}} />
+<TypeTable type={{"e": {"type": "Exception", "required": true, "description": "Exception raised by the failed database operation."}}} />
 
 ### `format_db_error`
 
@@ -166,7 +207,7 @@ Format an exception into a standardized, user-facing database error message.
 
 **Parameters**
 
-<TypeTable type={{"e": {"type": "Exception", "required": true}, "context": {"type": "str", "required": false, "default": "''"}}} />
+<TypeTable type={{"e": {"type": "Exception", "required": true, "description": "Exception raised by the failed database operation."}, "context": {"type": "str", "required": false, "description": "Short operation label included in a database error message.", "default": "''"}}} />
 
 ### `db_error_response`
 
@@ -178,7 +219,7 @@ Return a Flask jsonify error response with 503 for connection errors and 500 oth
 
 **Parameters**
 
-<TypeTable type={{"e": {"type": "Exception", "required": true}, "context": {"type": "str", "required": false, "default": "''"}}} />
+<TypeTable type={{"e": {"type": "Exception", "required": true, "description": "Exception raised by the failed database operation."}, "context": {"type": "str", "required": false, "description": "Short operation label included in a database error message.", "default": "''"}}} />
 
 ### `get_db_connection_params`
 
@@ -190,7 +231,8 @@ Parse the configured PostgreSQL URL for psycopg connections.
 
 Host-run development maps `icv-database` to `localhost`; container runs
 keep the Compose service hostname. The parser accepts the URL shape used
-by this project and raises `ValueError` when `DATABASE_URL` is absent.
+by this project and raises `ValueError` when `DATABASE_URL` is absent
+or malformed.
 
 ### `_positive_env_int`
 
@@ -202,7 +244,7 @@ Read a positive integer environment setting or return its fallback.
 
 **Parameters**
 
-<TypeTable type={{"name": {"type": "str", "required": true}, "default": {"type": "int", "required": true}}} />
+<TypeTable type={{"name": {"type": "str", "required": true, "description": "Environment variable name to read."}, "default": {"type": "int", "required": true, "description": "Positive integer fallback when the setting is absent or invalid."}}} />
 
 ### `get_db_connection_pool`
 
@@ -235,7 +277,7 @@ Borrow a connection and return it cleanly to the process-local pool.
 ### `query_raw`
 
 ```python
-async def query_raw(query: Union[str, sql.SQL, sql.Composed], params: Optional[Union[tuple, dict]]=None) -> list[dict]
+async def query_raw(query: Union[str, sql.SQL, sql.Composed], params: Optional[Union[Sequence[object], dict[str, object]]]=None) -> list[dict]
 ```
 
 Execute a SELECT through a server-side cursor and return dictionaries.
@@ -243,34 +285,15 @@ Execute a SELECT through a server-side cursor and return dictionaries.
 A named cursor prevents libpq from buffering the complete result before
 Python starts consuming it.  The returned list intentionally preserves the
 existing API contract, while driver fetches use 10,000-row batches. The
-final list still contains every returned row,
-so callers must bound large results or use `query_columnar`.
+final list still contains every returned row, so callers must bound
+large results.
 
 `params` binds values; callers compose dynamic table and column names
 with `psycopg.sql.Identifier`. Database errors propagate to the caller.
 
 **Parameters**
 
-<TypeTable type={{"query": {"type": "Union[str, sql.SQL, sql.Composed]", "required": true}, "params": {"type": "Optional[Union[tuple, dict]]", "required": false, "default": "None"}}} />
-
-### `query_columnar`
-
-```python
-async def query_columnar(query: Union[str, sql.SQL, sql.Composed], column_names: Sequence[str], params: Optional[Union[tuple, dict]]=None, fetch_size: int=10000, row_mapper: Optional[Callable[[tuple], Sequence]]=None) -> dict[str, list]
-```
-
-Stream a SELECT into column arrays without per-row dictionaries.
-
-This is the preferred path for large visualization datasets.  It avoids
-both `fetchall()` and hundreds of thousands of Python dictionaries while
-retaining a compact JSON-friendly result. Each key in `column_names`
-receives one value per row, in the supplied order. `row_mapper` may
-transform each raw tuple before values are appended. The returned arrays
-still grow with the full result set; they are not a bounded page.
-
-**Parameters**
-
-<TypeTable type={{"query": {"type": "Union[str, sql.SQL, sql.Composed]", "required": true}, "column_names": {"type": "Sequence[str]", "required": true}, "params": {"type": "Optional[Union[tuple, dict]]", "required": false, "default": "None"}, "fetch_size": {"type": "int", "required": false, "default": "10000"}, "row_mapper": {"type": "Optional[Callable[[tuple], Sequence]]", "required": false, "default": "None"}}} />
+<TypeTable type={{"query": {"type": "Union[str, sql.SQL, sql.Composed]", "required": true, "description": "SQL statement to execute using psycopg."}, "params": {"type": "Optional[Union[Sequence[object], dict[str, object]]]", "required": false, "description": "Bound SQL values in placeholder order.", "default": "None"}}} />
 
 ### `execute_raw`
 
@@ -286,11 +309,11 @@ rolls back the failed transaction.
 
 **Parameters**
 
-<TypeTable type={{"query": {"type": "Union[str, sql.SQL, sql.Composed]", "required": true}, "params": {"type": "Optional[Union[tuple, dict]]", "required": false, "default": "None"}}} />
+<TypeTable type={{"query": {"type": "Union[str, sql.SQL, sql.Composed]", "required": true, "description": "SQL statement to execute using psycopg."}, "params": {"type": "Optional[Union[tuple, dict]]", "required": false, "description": "Bound SQL values in placeholder order.", "default": "None"}}} />
 
 ## `backend/routes/setFilesToDB/createTable.py`
 
-Infer upload column types and replace PostgreSQL table schemas.
+Infer upload column types and prepare PostgreSQL staging tables.
 
 The upload path treats each CSV as a complete snapshot, including rolling
 ENSO forecast columns that may change between uploads.
@@ -305,7 +328,7 @@ Return True if *value* matches a common date format.
 
 **Parameters**
 
-<TypeTable type={{"value": {"type": "str", "required": true}}} />
+<TypeTable type={{"value": {"type": "str", "required": true, "description": "Non-empty CSV text tested against supported date formats."}}} />
 
 ### `_classify_value`
 
@@ -317,7 +340,7 @@ Classify a single non-empty string value as int, float, date, or string.
 
 **Parameters**
 
-<TypeTable type={{"value": {"type": "str", "required": true}}} />
+<TypeTable type={{"value": {"type": "str", "required": true, "description": "Non-empty CSV field text to classify as int, float, date, or string."}}} />
 
 ### `_resolve_type`
 
@@ -336,7 +359,7 @@ Rules (applied in order):
 
 **Parameters**
 
-<TypeTable type={{"counts": {"type": "dict[str, int]", "required": true}}} />
+<TypeTable type={{"counts": {"type": "dict[str, int]", "required": true, "description": "Counts of sampled CSV values by inferred datatype."}}} />
 
 ### `infer_column_types`
 
@@ -368,25 +391,55 @@ Infer and resolve SQL types once for the complete upload pipeline.
 
 **Parameters**
 
-<TypeTable type={{"data": {"type": "ParsedData", "required": true}}} />
+<TypeTable type={{"data": {"type": "ParsedData", "required": true, "description": "ParsedData containing CSV headings and the source file path for type inference."}}} />
 
 ### `createTable`
 
 ```python
-async def createTable(data: ParsedData) -> Optional[dict]
+async def createTable(data: ParsedData, staging_table: str) -> Optional[dict]
 ```
 
-Replace the dataset table with a schema derived from the uploaded file.
+Create an unpublished table with the uploaded file's inferred schema.
 
-`DROP` and `CREATE` run in the same transaction.  If creation fails,
-PostgreSQL rolls the drop back and keeps the previous table intact.
+The public relation is left untouched. Failed creation rolls back; later
+ingestion and country assignment happen before atomic publication.
 Column types come from static metadata, a sample of up to 1,000 rows,
 exact ENSO column rules, or `varchar` as a fallback. Returns `None`
 on success or a `{"error": ...}` dictionary on failure.
 
 **Parameters**
 
-<TypeTable type={{"data": {"type": "ParsedData", "required": true}}} />
+<TypeTable type={{"data": {"type": "ParsedData", "required": true, "description": "ParsedData describing the uploaded CSV and destination relation."}, "staging_table": {"type": "str", "required": true, "description": "Unique temporary relation created for this file."}}} />
+
+### `publish_staging_table`
+
+```python
+def publish_staging_table(staging_table: str, relation_name: str) -> None
+```
+
+Atomically replace one public relation with its completed upload.
+
+A relation-scoped PostgreSQL advisory transaction lock serializes
+publication across workers even if the optional Redis processing lock
+expires or is unavailable. PostgreSQL restores the old relation if either
+the DROP or rename fails. Concurrent full uploads publish in completion
+order; the last successful publication becomes visible.
+
+**Parameters**
+
+<TypeTable type={{"staging_table": {"type": "str", "required": true, "description": "Completed unpublished relation to publish."}, "relation_name": {"type": "str", "required": true, "description": "Public dataset relation to replace."}}} />
+
+### `discard_staging_table`
+
+```python
+def discard_staging_table(staging_table: str) -> None
+```
+
+Remove an unpublished table after failure or an already-published one.
+
+**Parameters**
+
+<TypeTable type={{"staging_table": {"type": "str", "required": true, "description": "Upload relation to discard, never a public relation."}}} />
 
 ### `loadMetadata`
 
@@ -414,7 +467,7 @@ Lookup order:
 
 **Parameters**
 
-<TypeTable type={{"orignalCol": {"type": "str", "required": true}, "inferred_types": {"type": "Optional[dict[str, str]]", "required": false, "default": "None"}}} />
+<TypeTable type={{"orignalCol": {"type": "str", "required": true, "description": "Original CSV column heading before name sanitization."}, "inferred_types": {"type": "Optional[dict[str, str]]", "required": false, "description": "SQL type decisions inferred from sampled CSV values.", "default": "None"}}} />
 
 ## `backend/routes/setFilesToDB/insertData.py`
 
@@ -423,7 +476,7 @@ Stream CSV rows into PostgreSQL COPY while reporting upload progress.
 ### `insertData`
 
 ```python
-async def insertData(data: ParsedData, upload_id: str) -> int | None
+async def insertData(data: ParsedData, upload_id: str, staging_table: str) -> int | None
 ```
 
 Stream CSV rows through PostgreSQL COPY and report database progress.
@@ -436,7 +489,7 @@ upload state and return `None`.
 
 **Parameters**
 
-<TypeTable type={{"data": {"type": "ParsedData", "required": true}, "upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"data": {"type": "ParsedData", "required": true, "description": "ParsedData containing the CSV path, destination relation, and resolved SQL types."}, "upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "staging_table": {"type": "str", "required": true, "description": "Unpublished relation receiving the COPY rows."}}} />
 
 ### `cleanUp`
 
@@ -448,7 +501,7 @@ Clean up the specific processed file
 
 **Parameters**
 
-<TypeTable type={{"file_path": {"type": "Any", "required": false, "default": "None"}}} />
+<TypeTable type={{"file_path": {"type": "Any", "required": false, "description": "Filesystem path to the uploaded or processed CSV file.", "default": "None"}}} />
 
 ## `backend/routes/setFilesToDB/parseCSVdata.py`
 
@@ -479,7 +532,7 @@ parsed.file_size = 18432
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"db_name": {"type": "str", "required": true}, "column_names": {"type": "list[str]", "required": true}, "sanitized_column_names": {"type": "list[str]", "required": true}, "file_size": {"type": "int", "required": true}, "file_path": {"type": "Optional[Path]", "required": true}, "inferred_types": {"type": "Optional[dict[str, str]]", "required": true}, "column_sql_types": {"type": "list[str]", "required": true}}} />
+<TypeTable type={{"db_name": {"type": "str", "required": false, "description": "PostgreSQL relation name derived from the CSV filename.", "default": "''"}, "column_names": {"type": "list[str]", "required": false, "description": "Column names in source order.", "default": "[]"}, "sanitized_column_names": {"type": "list[str]", "required": false, "description": "PostgreSQL-safe names aligned with original CSV headings.", "default": "[]"}, "file_size": {"type": "int", "required": false, "description": "CSV file size in bytes.", "default": "0"}, "file_path": {"type": "Optional[Path]", "required": false, "description": "Filesystem path to the uploaded or processed CSV file.", "default": "None"}, "inferred_types": {"type": "Optional[dict[str, str]]", "required": false, "description": "SQL type decisions inferred from sampled CSV values.", "default": "None"}, "column_sql_types": {"type": "list[str]", "required": false, "description": "SQL type names aligned with sanitized column names.", "default": "[]"}}} />
 
 #### `ParsedData.__init__`
 
@@ -503,32 +556,27 @@ checks that error result before creating a table.
 
 **Parameters**
 
-<TypeTable type={{"file_path": {"type": "Path", "required": true}}} />
+<TypeTable type={{"file_path": {"type": "Path", "required": true, "description": "Filesystem path to the uploaded or processed CSV file."}}} />
 
-### `stream_csv_rows`
+### `stream_csv_records`
 
 ```python
-def stream_csv_rows(file_path: Path) -> Generator[tuple[dict, int], None, None]
+def stream_csv_records(file_path: Path, expected_columns: Sequence[str], *, progress_interval: int=256) -> Generator[tuple[list[str], int], None, None]
 ```
 
-Yield `(row, bytes_consumed)` pairs one at a time without loading the file into memory.
+Yield `(ordered_values, bytes_consumed)` using `csv.reader` without per-row dicts.
+
+Maps CSV header names to positions once and throttles `rawfile.tell()` calls
+so multi-GB COPY uploads avoid millions of dictionary allocations and tell calls.
 
 
 **Yields**
 
-Tuples of `(row_dict, bytes_consumed)` where `bytes_consumed` is the
-underlying binary stream offset read so far (used with
-`ParsedData.file_size` for upload progress reporting).
-
-
-**Raises**
-
-- `OSError`: If `file_path` cannot be opened or read.
-csv.Error: If the CSV stream contains malformed fields exceeding the 10 MB limit.
+Tuples of `(values, bytes_consumed)` aligned with `expected_columns`.
 
 **Parameters**
 
-<TypeTable type={{"file_path": {"type": "Path", "required": true, "description": "Path to a UTF-8 (or UTF-8 with BOM) CSV file on disk."}}} />
+<TypeTable type={{"file_path": {"type": "Path", "required": true, "description": "Path to a UTF-8 (or UTF-8 with BOM) CSV file on disk."}, "expected_columns": {"type": "Sequence[str]", "required": true, "description": "Header names defining the output list order per row."}, "progress_interval": {"type": "int", "required": false, "description": "Refresh `bytes_consumed` every N rows.", "default": "256"}}} />
 
 ### `sanitize_names`
 
@@ -544,7 +592,7 @@ The function does not resolve collisions between sanitized names.
 
 **Parameters**
 
-<TypeTable type={{"column_names": {"type": "Any", "required": true}}} />
+<TypeTable type={{"column_names": {"type": "Any", "required": true, "description": "Column names in source order."}}} />
 
 ### `snanitize_date`
 
@@ -560,4 +608,4 @@ filled with the first month or day.
 
 **Parameters**
 
-<TypeTable type={{"column_value": {"type": "Any", "required": true}}} />
+<TypeTable type={{"column_value": {"type": "Any", "required": true, "description": "Raw date-like CSV field to normalize before ingestion."}}} />

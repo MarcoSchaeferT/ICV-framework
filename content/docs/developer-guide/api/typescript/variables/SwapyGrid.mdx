@@ -1,0 +1,47 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: SwapyGrid
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+> `const` **SwapyGrid**: `React.FC`\<[`SwapyGridProps`](../interfaces/SwapyGridProps)\>
+
+Manages the Swapy drag-and-drop lifecycle, responsive CSS Grid dimensions, and optional right-sidebar chart registry.
+
+## Param
+
+**props**
+
+Grid column/height configuration, Swapy options, optional sidebar page ID, and card children.
+
+## Returns
+
+A configured Swapy container and responsive grid hosting [ViewCard](ViewCard) elements.
+
+## Remarks
+
+Centralizes `createSwapy` initialization and cleanup on unmount. When `sidebarPageId` is supplied, the Swapy
+container wraps both the primary grid and `SidebarRight` so users can drag dynamically spawned charts directly
+into grid slots.
+
+## Example
+
+```tsx
+import { SwapyGrid, ViewCard } from "@/framework";
+
+export function TwoColumnComparisonGrid() {
+  return (
+    <SwapyGrid viewportHeightVh={110}>
+      <ViewCard id="colombia-map" span={[9, 12]} title="Colombia Habitat Suitability">
+        <div id="colombia-map-canvas" />
+      </ViewCard>
+      <ViewCard id="germany-map" span={[9, 12]} title="Germany Habitat Suitability">
+        <div id="germany-map-canvas" />
+      </ViewCard>
+    </SwapyGrid>
+  );
+}
+```

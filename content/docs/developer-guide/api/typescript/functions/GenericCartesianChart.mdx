@@ -9,42 +9,22 @@ title: GenericCartesianChart
 
 > **GenericCartesianChart**(`props`): `Element`
 
-Renders a configurable line, bar, or pie chart for a shared dataset.
+Generic dataset-explorer chart component that queries `ChartDatasetProvider` and `/api/columnMetadata`,
+renders interactive column selectors, and delegates SVG rendering directly to the shared base `CartesianChartFrame`.
 
 ## Parameters
 
 ### props
 
-Unique chart ID, renderer kind, and optional per-chart row limit.
+[`GenericCartesianChartProps`](../interfaces/GenericCartesianChartProps)
 
-#### chartName
-
-`string`
-
-#### kind
-
-[`GenericChartKind`](../type-aliases/GenericChartKind)
-
-#### rowLimit?
-
-`number` \| `null`
+Unique chart ID, renderer kind, and optional generic explorer configuration.
 
 ## Returns
 
 `Element`
 
-Axis controls and a chart or a loading/error/empty state.
-
-## Remarks
-
-When `rowLimit` is omitted, uses the value from [useChartDataset](useChartDataset) (defaults to 100).
-Passing `null` requests an unbounded result.
-
-Reads the selected relation from [ChartDatasetProvider](ChartDatasetProvider) while keeping
-X and Y axis choices local to this chart. Requests localized column metadata
-and the selected columns through `useGetJSONData`, then registers loading
-with the nearest `LoadingSpinnerProvider`. The chart must be rendered below
-both providers, as `SGridPlotCard` does for card-level loading state.
+Axis controls and a Recharts canvas or status banner.
 
 ## Example
 
@@ -52,13 +32,13 @@ both providers, as `SGridPlotCard` does for card-level loading state.
 import { GenericCartesianChart, ChartDatasetProvider } from "@/framework";
 import { LoadingSpinnerProvider } from "@/components/plots/maps/utils/loadingSpinner";
 
-function MosquitoTrendCard() {
+export function DatasetTrendPanel() {
   return (
-    <ChartDatasetProvider>
-      <LoadingSpinnerProvider>
+    <LoadingSpinnerProvider>
+      <ChartDatasetProvider initialDataset="aedes_albopictus_presence" initialRowLimit={100}>
         <GenericCartesianChart chartName="albopictus-trend" kind="line" rowLimit={100} />
-      </LoadingSpinnerProvider>
-    </ChartDatasetProvider>
+      </ChartDatasetProvider>
+    </LoadingSpinnerProvider>
   );
 }
 ```

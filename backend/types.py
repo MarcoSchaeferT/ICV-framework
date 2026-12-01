@@ -41,11 +41,6 @@ MapName = Annotated[
     Field(min_length=1, description="Packaged GeoJSON map identifier."),
 ]
 
-ImagePath = Annotated[
-    str,
-    Field(min_length=1, description="Relative packaged image filename."),
-]
-
 
 # ────────────────────────────────────────────────
 #  Internal & Output Data Structures (TypedDict)
@@ -53,7 +48,17 @@ ImagePath = Annotated[
 # ────────────────────────────────────────────────
 
 class ColumnMetadataDict(TypedDict):
-    """Internal dictionary structure of a column metadata row."""
+    """Internal dictionary structure of a column metadata row.
+
+    Attributes:
+        id: Metadata row ID, or ``None`` before database insertion.
+        relation_name: PostgreSQL relation owning the column.
+        column_name: Column name within that relation.
+        datatype: Logical datatype label such as ``date`` or ``float``.
+        dimension: Unit or dimension text, empty when unspecified.
+        description: Human-readable meaning of the column.
+        availability: Availability flag indicating whether the column is enabled for visualization.
+    """
 
     id: Optional[int]
     relation_name: str
@@ -61,28 +66,46 @@ class ColumnMetadataDict(TypedDict):
     datatype: str
     dimension: str
     description: str
-    availability: int
+    availability: bool
 
 
 class RelationSummary(TypedDict):
-    """Internal dictionary structure of an unprotected database relation summary."""
+    """Internal dictionary structure of an unprotected database relation summary.
+
+    Attributes:
+        table_name: PostgreSQL relation name.
+        row_count: Number of rows currently stored in the relation.
+    """
 
     table_name: str
     row_count: int
 
 
 class DatasetMetadataItem(TypedDict):
-    """Internal dictionary structure of a column descriptor in the global metadata catalog."""
+    """Internal dictionary structure of a column descriptor in the global metadata catalog.
+
+    Attributes:
+        valuename: Column name exposed by the metadata catalog.
+        datatype: Logical datatype label such as ``date`` or ``float``.
+        dimension: Unit or dimension text, empty when unspecified.
+        description: Human-readable meaning of the column.
+        availability: Catalog availability flag indicating whether the column is enabled.
+    """
 
     valuename: str
     datatype: str
     dimension: str
     description: str
-    availability: str
+    availability: bool
 
 
 class GeoPointDict(TypedDict):
-    """Internal dictionary structure for spatial coordinate pairs."""
+    """Internal dictionary structure for spatial coordinate pairs.
+
+    Attributes:
+        lat: Latitude in decimal degrees.
+        lon: Longitude in decimal degrees.
+    """
 
     lat: float
     lon: float

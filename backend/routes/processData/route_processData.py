@@ -6,6 +6,7 @@ from typing import Optional
 from flask import Blueprint, request, jsonify
 from flasgger import swag_from
 from pydantic import Field, ValidationError, field_validator
+from backend.cache import response_cache
 from backend.schemas import BaseSchema, RelationName
 from .assignGeoPosToCountry import assign_geo_pos_to_country
 from .aggregateRKIdata import aggregate_rki_data
@@ -15,6 +16,11 @@ route_processData = Blueprint('route_processData', __name__)
 
 class AssignCountriesParams(BaseSchema):
     """Parameters for assigning countries to spatial points in a relation.
+
+    Attributes:
+        tableName: PostgreSQL relation whose geometry rows receive country data.
+        reprocessAll: When true, revisit rows with an existing assignment;
+            defaults to false.
 
     Example:
         ```python
@@ -31,6 +37,14 @@ class AssignCountriesParams(BaseSchema):
 
 class AggregateRkiParams(BaseSchema):
     """Parameters for aggregating RKI COVID-19 data by German federal state.
+
+    Attributes:
+        sourceTable: Source RKI relation; defaults to
+            ``aktuell_deutschland_sarscov2_infektionen``.
+        targetTable: Destination relation; omitted means source name plus
+            ``_aggregated``.
+        targetDate: Report date in ``YYYY-MM-DD`` format, for example
+            ``2022-06-01``; omitted means the latest source date.
 
     Example:
         ```python
@@ -77,6 +91,7 @@ def assign_countries():
         updated_count = assign_geo_pos_to_country(
             params.tableName, skip_existing=not params.reprocessAll
         )
+        response_cache.invalidate(params.tableName)
         return jsonify({
             "message": "Processing complete",
             "tableName": params.tableName,

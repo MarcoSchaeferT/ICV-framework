@@ -28,7 +28,7 @@ a durable dataset catalog. PostgreSQL holds the imported relation data.
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"germany_map_states": {"type": "Path", "required": true}, "germany_map_districts": {"type": "Path", "required": true}, "world_map": {"type": "Path", "required": true}, "capitals": {"type": "Path", "required": true}, "data_sets_save_location": {"type": "Path", "required": true}, "images": {"type": "Path", "required": true}, "meta_data": {"type": "Path", "required": true}, "usa_map": {"type": "Path", "required": true}}} />
+<TypeTable type={{"germany_map_states": {"type": "Path", "required": true, "description": "Compressed GeoJSON archive of German states."}, "germany_map_districts": {"type": "Path", "required": true, "description": "Compressed GeoJSON archive of German districts."}, "world_map": {"type": "Path", "required": true, "description": "Compressed GeoJSON archive of world boundaries."}, "capitals": {"type": "Path", "required": true, "description": "Compressed GeoJSON archive of capital locations."}, "data_sets_save_location": {"type": "Path", "required": true, "description": "Temporary root for streamed upload batches."}, "meta_data": {"type": "Path", "required": true, "description": "CSV fallback for localized column metadata."}, "usa_map": {"type": "Path", "required": true, "description": "Compressed GeoJSON archive of US boundaries."}}} />
 
 #### `DataPaths.__init__`
 
@@ -77,7 +77,7 @@ params = UploadStatusParams(id="550e8400-e29b-41d4-a716-446655440000")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"id": {"type": "UploadId", "required": true}}} />
+<TypeTable type={{"id": {"type": "UploadId", "required": true, "description": "Upload UUID returned by the upload endpoint, for example `550e8400-e29b-41d4-a716-446655440000`."}}} />
 
 ### `GetMapDataParams`
 
@@ -96,7 +96,7 @@ params = GetMapDataParams(mapName="germany_map_states")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"mapName": {"type": "MapName", "required": true}}} />
+<TypeTable type={{"mapName": {"type": "MapName", "required": true, "description": "Asset registry key, for example `germany_map_states`."}}} />
 
 ### `DatasetsMetadataParams`
 
@@ -115,26 +115,7 @@ params = DatasetsMetadataParams(LANGID="en", relationName="observations")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"LANGID": {"type": "LangCode", "required": false, "default": "'en'"}, "relationName": {"type": "Optional[str]", "required": false, "default": "''"}}} />
-
-### `GetImageParams`
-
-```python
-class GetImageParams(BaseSchema)
-```
-
-Query parameters for reading a packaged JPEG image.
-
-
-**Example**
-
-```python
-params = GetImageParams(imagePath="sample.jpg")
-```
-
-**Attributes & Schema Fields**
-
-<TypeTable type={{"imagePath": {"type": "ImagePath", "required": true}}} />
+<TypeTable type={{"LANGID": {"type": "LangCode", "required": false, "description": "Metadata language code `en` or `de`; defaults to `en`.", "default": "'en'"}, "relationName": {"type": "Optional[str]", "required": false, "description": "Optional relation filter; an empty string loads all rows.", "default": "''"}}} />
 
 ### `CellChartDataParams`
 
@@ -153,7 +134,7 @@ params = CellChartDataParams(chart="enso", cellID=42)
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"chart": {"type": "Literal['enso', 'uncertainty']", "required": true}, "cellID": {"type": "CellId", "required": true}, "dataset": {"type": "Optional[str]", "required": false, "default": "'seas5_forecast_albopictus_habitat_probability'"}, "locale": {"type": "Optional[str]", "required": false, "default": "None"}}} />
+<TypeTable type={{"chart": {"type": "Literal['enso', 'uncertainty']", "required": true, "description": "Chart family, `enso` or `uncertainty`."}, "cellID": {"type": "CellId", "required": true, "description": "Nonnegative primary key of the selected spatial grid cell."}, "dataset": {"type": "Optional[str]", "required": false, "description": "ENSO forecast relation; defaults to the albopictus relation.", "default": "'seas5_forecast_albopictus_habitat_probability'"}, "locale": {"type": "Optional[str]", "required": false, "description": "ENSO label language `en` or `de`; omitted values use English.", "default": "None"}}} />
 
 ### `UncertaintySvgParams`
 
@@ -176,7 +157,7 @@ dataset="seas5_forecast_albopictus_habitat_probability",
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"filename": {"type": "str", "required": false, "default": "Field(min_length=1)"}, "cellID": {"type": "CellId", "required": true}, "dataset": {"type": "Optional[str]", "required": false, "default": "'seas5_forecast_albopictus_habitat_probability'"}, "month": {"type": "Optional[str]", "required": false, "default": "None"}, "locale": {"type": "Optional[str]", "required": false, "default": "None"}}} />
+<TypeTable type={{"filename": {"type": "str", "required": true, "description": "SVG artifact name, for example `climate_forecast_cell.svg`."}, "cellID": {"type": "CellId", "required": true, "description": "Nonnegative primary key of the selected spatial grid cell."}, "dataset": {"type": "Optional[str]", "required": false, "description": "ENSO forecast relation; defaults to the albopictus relation.", "default": "'seas5_forecast_albopictus_habitat_probability'"}, "month": {"type": "Optional[str]", "required": false, "description": "Optional three-letter month key such as `aug` for an ENSO plot.", "default": "None"}, "locale": {"type": "Optional[str]", "required": false, "description": "ENSO label language `en` or `de`; omitted values use English.", "default": "None"}}} />
 
 ### `getUploadStatus`
 
@@ -217,7 +198,7 @@ Missing id query parameter
 
 ```json
 {
-  "ERROR": "Missing 'id' query parameter"
+  "error": "Missing 'id' query parameter"
 }
 ```
 
@@ -237,6 +218,19 @@ Status falls back to process-local state when Redis is unavailable;
 missing or expired IDs receive default values. See
 `API_docs/get_upload_status.yml` for the public response fields.
 
+### `_get_encoded_map_data`
+
+```python
+@lru_cache(maxsize=16)
+def _get_encoded_map_data(map_name: str, archive_path: str, encoding: str) -> tuple[bytes, str, int]
+```
+
+Load, JSON-serialize, and optionally gzip-compress one packaged GeoJSON map.
+
+**Parameters**
+
+<TypeTable type={{"map_name": {"type": "str", "required": true, "description": "Supported basemap identifier from the asset registry."}, "archive_path": {"type": "str", "required": true, "description": "Filesystem path to the compressed `.tgz` GeoJSON archive."}, "encoding": {"type": "str", "required": true, "description": "Content encoding requested by the client (`gzip` or `identity`)."}}} />
+
 ### `getMap`
 
 **HTTP Endpoint:** `GET` `/api/getMapData` — Get map GeoJSON data by name (Map Data Endpoints)
@@ -245,7 +239,7 @@ missing or expired IDs receive default values. See
 
 **OpenAPI Request Parameters**
 
-<TypeTable type={{"mapName (query)": {"type": "string", "required": true, "description": "The identifier for the map data to be retrieved."}}} />
+<TypeTable type={{"mapName (query)": {"type": "string ('germany_map_states' | 'germany_map_districts' | 'world_map' | 'usa_map' | 'capitals')", "required": true, "description": "The identifier for the map data to be retrieved. (Example: `germany_map_states`)"}}} />
 
 **OpenAPI Responses**
 
@@ -281,7 +275,7 @@ def getMap()
 Serve one packaged GeoJSON map selected by the `mapName` query field.
 
 Unknown names return HTTP 404; missing names return HTTP 400. Map names
-are resolved through a fixed local asset registry.
+are resolved through a fixed local asset registry and cached per worker.
 
 ### `load_TAR_GZ_JSON`
 
@@ -326,7 +320,7 @@ record = {
     "datatype": "float",
     "dimension": "probability",
     "description": "Habitat suitability",
-    "availability": "1",
+    "availability": True,
 }
 }
 ```
@@ -350,7 +344,7 @@ record = {
 <Tabs items={["HTTP 200", "HTTP 400"]}>
 <Tab value="HTTP 200">
 
-JSON-encoded metadata string, or a JSON-encoded object with ERROR if both sources fail.
+JSON-encoded metadata string, or a JSON-encoded object with `error` if both sources fail.
 
 - **Content-Type:** `text/html`
 
@@ -363,7 +357,7 @@ LANGID is neither en nor de.
 
 ```json
 {
-  "ERROR": "Invalid lang 'fr'. Use 'en' or 'de'."
+  "error": "Invalid lang 'fr'. Use 'en' or 'de'."
 }
 ```
 
@@ -382,52 +376,6 @@ Return localized column metadata, falling back from PostgreSQL to CSV.
 `relationName` limits the database lookup. Invalid locales return 400;
 database errors trigger the maintained CSV fallback.
 
-### `get_image`
-
-**HTTP Endpoint:** `GET` `/api/get_image` — Get image file (Utility Endpoints)
-
-*OpenAPI Specification:* `backend/API_docs/get_image.yml`
-
-**OpenAPI Request Parameters**
-
-<TypeTable type={{"imagePath (query)": {"type": "string", "required": true, "description": "Relative path to the image within the backend images directory. (Example: `mosquito.jpg`)"}}} />
-
-**OpenAPI Responses**
-
-<Tabs items={["HTTP 200", "HTTP 400"]}>
-<Tab value="HTTP 200">
-
-Successful response with JPEG image bytes, or a JSON-encoded ERROR string if reading fails.
-
-- **Content-Type:** `image/jpeg`
-
-</Tab>
-<Tab value="HTTP 400">
-
-Invalid, missing, or directory-traversing imagePath.
-
-- **Content-Type:** `application/json`
-
-```json
-{
-  "ERROR": "Invalid or missing image path"
-}
-```
-
-</Tab>
-</Tabs>
-
-```python
-@swag_from('API_docs/get_image.yml')
-@app.route('/api/get_image', methods=['GET'])
-def get_image()
-```
-
-Read an image from the configured image directory as JPEG bytes.
-
-The `imagePath` query field names the requested file. Missing files
-return HTTP 400 and read failures return HTTP 500.
-
 ### `get_cell_chart_data`
 
 **HTTP Endpoint:** `GET` `/api/get_cell_chart_data` — Get cell-level JSON data for interactive ENSO or uncertainty charts (Cell Charts)
@@ -436,7 +384,7 @@ return HTTP 400 and read failures return HTTP 500.
 
 **OpenAPI Request Parameters**
 
-<TypeTable type={{"chart (query)": {"type": "string", "required": true, "description": "Chart family to return."}, "cellID (query)": {"type": "integer", "required": true, "description": "Nonnegative database row ID of the selected grid cell."}, "dataset (query)": {"type": "string", "required": false, "description": "For ENSO only; one of the two supported SEAS5 species relations. Defaults to albopictus."}, "locale (query)": {"type": "string", "required": false, "description": "For ENSO labels only; de or en, default en."}}} />
+<TypeTable type={{"chart (query)": {"type": "string ('enso' | 'uncertainty')", "required": true, "description": "Chart family to return. (Example: `enso`)"}, "cellID (query)": {"type": "integer", "required": true, "description": "Nonnegative database row ID of the selected grid cell. (Example: `200509`)"}, "dataset (query)": {"type": "string", "required": false, "description": "For ENSO only; one of the two supported SEAS5 species relations. Defaults to albopictus. (Example: `seas5_forecast_albopictus_habitat_probability`)"}, "locale (query)": {"type": "string", "required": false, "description": "For ENSO labels only; de or en, default en. (Example: `en`)"}}} />
 
 **OpenAPI Responses**
 
@@ -505,7 +453,7 @@ Missing/invalid `filename` or `cellID`.
 
 ```json
 {
-  "ERROR": "Invalid or missing cellID"
+  "error": "Invalid or missing cellID"
 }
 ```
 
@@ -518,7 +466,7 @@ No monthly uncertainty data found for `cellID`.
 
 ```json
 {
-  "ERROR": "No data found for cellID 200509"
+  "error": "No data found for cellID 200509"
 }
 ```
 
@@ -531,7 +479,7 @@ Matplotlib or database error while rendering the SVG.
 
 ```json
 {
-  "ERROR": "SVG generation failed"
+  "error": "SVG generation failed"
 }
 ```
 
@@ -684,7 +632,7 @@ Internal dictionary structure of a column metadata row.
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"id": {"type": "Optional[int]", "required": true}, "relation_name": {"type": "str", "required": true}, "column_name": {"type": "str", "required": true}, "datatype": {"type": "str", "required": true}, "dimension": {"type": "str", "required": true}, "description": {"type": "str", "required": true}, "availability": {"type": "int", "required": true}}} />
+<TypeTable type={{"id": {"type": "Optional[int]", "required": true, "description": "Metadata row ID, or `None` before database insertion."}, "relation_name": {"type": "str", "required": true, "description": "PostgreSQL relation owning the column."}, "column_name": {"type": "str", "required": true, "description": "Column name within that relation."}, "datatype": {"type": "str", "required": true, "description": "Logical datatype label such as `date` or `float`."}, "dimension": {"type": "str", "required": true, "description": "Unit or dimension text, empty when unspecified."}, "description": {"type": "str", "required": true, "description": "Human-readable meaning of the column."}, "availability": {"type": "bool", "required": true, "description": "Availability flag indicating whether the column is enabled for visualization."}}} />
 
 ### `RelationSummary`
 
@@ -696,7 +644,7 @@ Internal dictionary structure of an unprotected database relation summary.
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"table_name": {"type": "str", "required": true}, "row_count": {"type": "int", "required": true}}} />
+<TypeTable type={{"table_name": {"type": "str", "required": true, "description": "PostgreSQL relation name."}, "row_count": {"type": "int", "required": true, "description": "Number of rows currently stored in the relation."}}} />
 
 ### `DatasetMetadataItem`
 
@@ -708,7 +656,7 @@ Internal dictionary structure of a column descriptor in the global metadata cata
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"valuename": {"type": "str", "required": true}, "datatype": {"type": "str", "required": true}, "dimension": {"type": "str", "required": true}, "description": {"type": "str", "required": true}, "availability": {"type": "str", "required": true}}} />
+<TypeTable type={{"valuename": {"type": "str", "required": true, "description": "Column name exposed by the metadata catalog."}, "datatype": {"type": "str", "required": true, "description": "Logical datatype label such as `date` or `float`."}, "dimension": {"type": "str", "required": true, "description": "Unit or dimension text, empty when unspecified."}, "description": {"type": "str", "required": true, "description": "Human-readable meaning of the column."}, "availability": {"type": "bool", "required": true, "description": "Catalog availability flag indicating whether the column is enabled."}}} />
 
 ### `GeoPointDict`
 
@@ -720,7 +668,7 @@ Internal dictionary structure for spatial coordinate pairs.
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"lat": {"type": "float", "required": true}, "lon": {"type": "float", "required": true}}} />
+<TypeTable type={{"lat": {"type": "float", "required": true, "description": "Latitude in decimal degrees."}, "lon": {"type": "float", "required": true, "description": "Longitude in decimal degrees."}}} />
 
 ## `backend/schemas/common.py`
 
@@ -764,7 +712,7 @@ res = SuccessResponse(success=True)
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"success": {"type": "bool", "required": false, "default": "True"}}} />
+<TypeTable type={{"success": {"type": "bool", "required": false, "description": "Success flag; defaults to `True`.", "default": "True"}}} />
 
 ### `MessageResponse`
 
@@ -783,7 +731,7 @@ res = MessageResponse(message="Processing complete")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"message": {"type": "str", "required": true}}} />
+<TypeTable type={{"message": {"type": "str", "required": true, "description": "Human-readable status or completion text."}}} />
 
 ## `backend/cache.py`
 
@@ -825,7 +773,7 @@ Return the Redis invalidation-counter key for a cache scope.
 
 **Parameters**
 
-<TypeTable type={{"scope": {"type": "str", "required": true}}} />
+<TypeTable type={{"scope": {"type": "str", "required": true, "description": "Relation or logical scope whose cache entries are invalidated together."}}} />
 
 ### `_deep_getsizeof`
 
@@ -837,7 +785,7 @@ Recursively approximate the memory size of *obj* in bytes.
 
 **Parameters**
 
-<TypeTable type={{"obj": {"type": "Any", "required": true}, "_seen": {"type": "Optional[set]", "required": false, "default": "None"}}} />
+<TypeTable type={{"obj": {"type": "Any", "required": true, "description": "Python object whose recursive memory size is estimated."}, "_seen": {"type": "Optional[set]", "required": false, "description": "Object IDs already counted, preventing recursive double counting.", "default": "None"}}} />
 
 ### `_configured_worker_count`
 
@@ -865,7 +813,7 @@ Record the cached value and scope epochs observed at insertion.
 
 **Parameters**
 
-<TypeTable type={{"value": {"type": "Any", "required": true}, "size_bytes": {"type": "int", "required": true}, "scopes": {"type": "tuple", "required": true}, "epochs": {"type": "Optional[tuple]", "required": true}}} />
+<TypeTable type={{"value": {"type": "Any", "required": true, "description": "Value to normalize or serialize for this operation."}, "size_bytes": {"type": "int", "required": true, "description": "Estimated size of the cached value in bytes."}, "scopes": {"type": "tuple", "required": true, "description": "Relation or logical scopes associated with one cached response."}, "epochs": {"type": "Optional[tuple]", "required": true, "description": "Redis invalidation counters captured for the entry's scopes, or `None` when unavailable."}}} />
 
 ### `ResponseCache`
 
@@ -895,7 +843,7 @@ Initialize the process-local store and lazy Redis invalidation client.
 
 **Parameters**
 
-<TypeTable type={{"max_entries": {"type": "int", "required": false, "default": "DEFAULT_CACHE_MAX_ENTRIES"}, "max_bytes": {"type": "int", "required": false, "default": "DEFAULT_CACHE_MAX_BYTES"}, "ttl_seconds": {"type": "float", "required": false, "default": "86400"}}} />
+<TypeTable type={{"max_entries": {"type": "int", "required": false, "description": "Maximum number of responses stored per worker.", "default": "DEFAULT_CACHE_MAX_ENTRIES"}, "max_bytes": {"type": "int", "required": false, "description": "Maximum cached payload size in bytes per worker.", "default": "DEFAULT_CACHE_MAX_BYTES"}, "ttl_seconds": {"type": "float", "required": false, "description": "Time-to-live of each cache entry in seconds.", "default": "86400"}}} />
 
 #### `ResponseCache._redis`
 
@@ -915,23 +863,39 @@ Pause cross-worker invalidation checks after a Redis failure.
 
 **Parameters**
 
-<TypeTable type={{"err": {"type": "Exception", "required": true}}} />
+<TypeTable type={{"err": {"type": "Exception", "required": true, "description": "Exception raised by the failed Redis operation."}}} />
+
+#### `ResponseCache._initial_epoch_seed`
+
+```python
+@staticmethod
+def _initial_epoch_seed() -> int
+```
+
+Return a positive millisecond epoch seed for newly initialized Redis scope keys.
 
 #### `ResponseCache._current_epochs`
 
 ```python
-def _current_epochs(self, scopes: tuple) -> Optional[tuple]
+def _current_epochs(self, scopes: tuple, *, initialize_missing: bool=False) -> Optional[tuple]
 ```
 
-Fetch the current epoch for each scope (missing key = 0).
+Fetch the current epoch for each scope.
 
-Returns None when Redis is unreachable (fail open). Never called
-while holding self._lock, so a slow Redis cannot serialize all
+When `initialize_missing` is `True` (used during `set()`), any
+absent scope key in Redis is atomically initialized via `SETNX` to a
+positive millisecond timestamp seed and read back so every stored epoch
+is `>= 1`. When `initialize_missing` is `False` (used during
+`get()`), absent or LRU-evicted keys map to `0`, which mismatches
+any stored positive epoch and forces a safe cache miss.
+
+Returns `None` when Redis is unreachable (fail open). Never called
+while holding `self._lock`, so a slow Redis cannot serialize all
 handler threads.
 
 **Parameters**
 
-<TypeTable type={{"scopes": {"type": "tuple", "required": true}}} />
+<TypeTable type={{"scopes": {"type": "tuple", "required": true, "description": "Relation or logical scopes associated with one cached response."}, "initialize_missing": {"type": "bool", "required": false, "description": "Initialize missing Redis scope keys with `SETNX` when `True`.", "default": "False"}}} />
 
 #### `ResponseCache._bump_epoch`
 
@@ -941,9 +905,12 @@ def _bump_epoch(self, scope: str) -> None
 
 Increment a scope's epoch so every worker drops entries tagged with it.
 
+Initializes missing or evicted keys with a positive timestamp seed first
+so post-eviction increments cannot collide with earlier small integers.
+
 **Parameters**
 
-<TypeTable type={{"scope": {"type": "str", "required": true}}} />
+<TypeTable type={{"scope": {"type": "str", "required": true, "description": "Relation or logical scope whose cache entries are invalidated together."}}} />
 
 #### `ResponseCache.get`
 
@@ -1026,7 +993,7 @@ Remove one local entry and subtract its estimated byte size.
 
 **Parameters**
 
-<TypeTable type={{"key": {"type": "str", "required": true}}} />
+<TypeTable type={{"key": {"type": "str", "required": true, "description": "Deterministic key identifying one cached response."}}} />
 
 #### `ResponseCache._evict_lru`
 
@@ -1087,7 +1054,7 @@ Initialise the module with the base metadata path from DataPaths.
 
 **Parameters**
 
-<TypeTable type={{"meta_data_base_path": {"type": "Path", "required": true}}} />
+<TypeTable type={{"meta_data_base_path": {"type": "Path", "required": true, "description": "Path to the metadata CSV used as a fallback source."}}} />
 
 ### `getMetaDataPath`
 
@@ -1099,7 +1066,7 @@ Return the resolved path for the metadata CSV of the given language.
 
 **Parameters**
 
-<TypeTable type={{"lang": {"type": "str", "required": true}}} />
+<TypeTable type={{"lang": {"type": "str", "required": true, "description": "Metadata language code `en` or `de`."}}} />
 
 ### `loadMetadataCSV`
 
@@ -1114,7 +1081,7 @@ Returns an empty dict when the file does not exist.
 
 **Parameters**
 
-<TypeTable type={{"lang": {"type": "str", "required": true}}} />
+<TypeTable type={{"lang": {"type": "str", "required": true, "description": "Metadata language code `en` or `de`."}}} />
 
 ## `backend/upload_request.py`
 
@@ -1145,7 +1112,7 @@ Basename normalization and resolved-parent checks reject path traversal.
 
 **Parameters**
 
-<TypeTable type={{"total_content_length": {"type": "int | None", "required": true}, "content_type": {"type": "str | None", "required": true}, "filename": {"type": "str | None", "required": false, "default": "None"}, "content_length": {"type": "int | None", "required": false, "default": "None"}}} />
+<TypeTable type={{"total_content_length": {"type": "int | None", "required": true, "description": "Total HTTP request body length in bytes when known."}, "content_type": {"type": "str | None", "required": true, "description": "Multipart request Content-Type including its boundary."}, "filename": {"type": "str | None", "required": false, "description": "Name of the requested file or SVG artifact.", "default": "None"}, "content_length": {"type": "int | None", "required": false, "description": "Length of the uploaded file part in bytes when known.", "default": "None"}}} />
 
 ## `backend/upload_state.py`
 
@@ -1177,7 +1144,7 @@ Return the Redis key for an upload's overall percentage.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 ### `_error_key`
 
@@ -1189,7 +1156,7 @@ Return the Redis key for an upload's error message.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 ### `_phase_key`
 
@@ -1201,7 +1168,7 @@ Return the Redis key for an upload's processing phase.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 ### `_has_geometry_key`
 
@@ -1213,7 +1180,7 @@ Return the Redis key for the geometry-presence flag.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 ### `_db_progress_key`
 
@@ -1225,7 +1192,7 @@ Return the Redis key for database-ingestion progress.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 ### `_country_progress_key`
 
@@ -1237,7 +1204,7 @@ Return the Redis key for country-assignment progress.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 ### `_UploadState`
 
@@ -1273,7 +1240,7 @@ Warn once and switch to local state during a Redis retry interval.
 
 **Parameters**
 
-<TypeTable type={{"err": {"type": "Exception", "required": true}}} />
+<TypeTable type={{"err": {"type": "Exception", "required": true, "description": "Exception raised by the failed Redis operation."}}} />
 
 #### `_UploadState.start`
 
@@ -1288,7 +1255,7 @@ client, so the keys always exist by the time polling starts.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 #### `_UploadState.set_progress`
 
@@ -1300,7 +1267,7 @@ Store the overall upload percentage in Redis or local fallback.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}, "progress": {"type": "float", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "progress": {"type": "float", "required": true, "description": "Completion percentage reported to upload-status clients."}}} />
 
 #### `_UploadState.set_error`
 
@@ -1312,7 +1279,7 @@ Store the upload error shown by status polling.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}, "message": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "message": {"type": "str", "required": true, "description": "Human-readable processing or error message."}}} />
 
 #### `_UploadState.set_phase`
 
@@ -1324,7 +1291,7 @@ Store the active upload phase, such as `db` or `country`.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}, "phase": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "phase": {"type": "str", "required": true, "description": "Active upload stage, such as `db` or `country`."}}} />
 
 #### `_UploadState.set_has_geometry`
 
@@ -1336,7 +1303,7 @@ Record whether the uploaded table has a geometry column.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}, "has_geometry": {"type": "bool", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "has_geometry": {"type": "bool", "required": true, "description": "Whether the uploaded relation includes a geometry column."}}} />
 
 #### `_UploadState.set_db_progress`
 
@@ -1348,7 +1315,7 @@ Store database-ingestion progress as a percentage.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}, "progress": {"type": "float", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "progress": {"type": "float", "required": true, "description": "Completion percentage reported to upload-status clients."}}} />
 
 #### `_UploadState.set_db_ingestion_progress`
 
@@ -1360,7 +1327,7 @@ Update overall and DB progress in one Redis round-trip.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}, "overall_progress": {"type": "float", "required": true}, "db_progress": {"type": "float", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "overall_progress": {"type": "float", "required": true, "description": "Overall upload completion percentage."}, "db_progress": {"type": "float", "required": true, "description": "Database ingestion completion percentage."}}} />
 
 #### `_UploadState.set_country_progress`
 
@@ -1372,7 +1339,7 @@ Store country-assignment progress as a percentage.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}, "progress": {"type": "float", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}, "progress": {"type": "float", "required": true, "description": "Completion percentage reported to upload-status clients."}}} />
 
 #### `_UploadState.get_status`
 
@@ -1390,7 +1357,7 @@ state, which other workers cannot observe.
 
 **Parameters**
 
-<TypeTable type={{"upload_id": {"type": "str", "required": true}}} />
+<TypeTable type={{"upload_id": {"type": "str", "required": true, "description": "Upload UUID returned when the file batch was accepted."}}} />
 
 #### `_UploadState.try_acquire_file_lock`
 
@@ -1405,7 +1372,7 @@ the fallback guards only this worker process.
 
 **Parameters**
 
-<TypeTable type={{"file_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"file_name": {"type": "str", "required": true, "description": "Basename used as the per-file processing-lock key."}}} />
 
 #### `_UploadState.release_file_lock`
 
@@ -1417,7 +1384,7 @@ Release a per-filename processing lock in Redis and local fallback.
 
 **Parameters**
 
-<TypeTable type={{"file_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"file_name": {"type": "str", "required": true, "description": "Basename used as the per-file processing-lock key."}}} />
 
 ## `backend/gunicorn.conf.py`
 

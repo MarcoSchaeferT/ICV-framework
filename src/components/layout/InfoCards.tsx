@@ -1,4 +1,4 @@
-import { ArrowUpRight, BarChart3, InfoIcon, MousePointerClick, X } from 'lucide-react';
+import { ArrowUpRight, BarChart3, InfoIcon, X } from 'lucide-react';
 import { useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -8,24 +8,18 @@ import { Link } from '@/i18n/routing';
 import MdxLayout, { MdxLayoutTooltip } from '@/mdx-layout';
 import { MDXContentProvider } from '@messages/markdown/MDXContentProvider';
 
-/** Shows the available card explanation and interaction help in one click-opened panel. */
+/** Shows the card explanation in a click-opened panel. */
 export function CardInfoPopover({
   title,
   info: Info,
-  interaction: Interaction,
-  infoFooter: InfoFooter,
-  interactionFooter: InteractionFooter,
 }: {
   title: string;
   info?: React.FC;
-  interaction?: React.FC;
-  infoFooter?: React.FC;
-  interactionFooter?: React.FC;
 }) {
   const t = useTranslations('component_infoCard');
   const titleId = useId();
 
-  if (!Info && !Interaction) return null;
+  if (!Info) return null;
 
   return (
     <Popover>
@@ -66,26 +60,13 @@ export function CardInfoPopover({
           </PopoverClose>
         </div>
         <div className="min-h-0 space-y-3 overflow-y-auto px-5 py-4">
-          {Info && (
-            <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50">
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                <BarChart3 className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                {t('headingComponentInfo')}
-              </h3>
-              <MdxLayout><Info /></MdxLayout>
-              {InfoFooter && <div className="mt-3 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"><InfoFooter /></div>}
-            </section>
-          )}
-          {Interaction && (
-            <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50">
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                <MousePointerClick className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                {t('headingInteractions')}
-              </h3>
-              <MdxLayout><Interaction /></MdxLayout>
-              {InteractionFooter && <div className="mt-3 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"><InteractionFooter /></div>}
-            </section>
-          )}
+          <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+              <BarChart3 className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              {t('headingComponentInfo')}
+            </h3>
+            <MdxLayout><Info /></MdxLayout>
+          </section>
         </div>
         <div className="shrink-0 border-t border-slate-200/80 bg-slate-50/80 px-5 py-3 dark:border-slate-700 dark:bg-slate-800/70">
           <Link href="/docs" className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-blue-700 underline-offset-4 transition-colors hover:text-blue-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">

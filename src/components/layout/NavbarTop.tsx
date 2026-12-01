@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LINKS, LINK, Group } from '@messages/navbarContent';
+import { LINKS, LINK, matchesNavGroup } from '@messages/navbarContent';
 import { useEffect, useState, type JSX } from "react";
 import LocalizationSwitcher from "./localizationSwitcher/localizationSwitcher";
 import { useUIContext } from "../contexts/UIContext";
@@ -51,9 +51,12 @@ export function NavList(props: nav): JSX.Element {
 
   const UI_contextT = useUIContext();
   const t = useTranslations("navbar_top");
-  let selectedGroup = UI_contextT.sidebarSelection.group;
-  if (selectedGroup === undefined || selectedGroup === "")  selectedGroup = Group.all;
-  const filterednavLinks = props.navLinks.filter(link => !link.group || link.group === selectedGroup || link.group === Group.all);
+  const selectedGroup = UI_contextT.sidebarSelection.group;
+  const filterednavLinks = props.navLinks.filter(
+    (link) =>
+      matchesNavGroup(link.group, selectedGroup) &&
+      (UI_contextT.showMolVis || !link.href.startsWith("/molVis")),
+  );
 
   return (
     <ul className="flex flex-col lg:flex-row lg:items-center gap-y-1.5 lg:gap-y-0">
@@ -171,9 +174,12 @@ export default function NavbarTop(props: nav): JSX.Element  {
   const [isOpen, setIsOpen] = useState(false);
    const oldDiesease = React.useRef("");
 
-  let selectedGroup = UI_contextT.sidebarSelection.group;
-  if (selectedGroup === undefined || selectedGroup === "")  selectedGroup = Group.all;
-  const filterednavLinks = props.navLinks.filter(link => !link.group || link.group === selectedGroup || link.group === Group.all);
+  const selectedGroup = UI_contextT.sidebarSelection.group;
+  const filterednavLinks = props.navLinks.filter(
+    (link) =>
+      matchesNavGroup(link.group, selectedGroup) &&
+      (UI_contextT.showMolVis || !link.href.startsWith("/molVis")),
+  );
   const disease = UI_contextT.sidebarSelection.disease;
   const redirectHref = filterednavLinks[0]?.href;
 

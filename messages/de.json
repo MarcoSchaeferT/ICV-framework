@@ -288,8 +288,17 @@
         "openCardInfo": "Informationen zu {title} öffnen",
         "closeCardInfo": "Infofenster schließen",
         "panelTitle": "Über {title}",
-        "headingInteractions": "So verwenden Sie die Ansicht",
         "headingComponentInfo": "Was wird dargestellt?"
+    },
+    "component_cardLayout": {
+        "expandPanel": "Panel vergrößern",
+        "restorePanel": "Panelgröße zurücksetzen",
+        "resetPanelSize": "Benutzerdefinierte Größe zurücksetzen",
+        "resizePanelHandle": "Panelgröße ändern (ziehen oder Pfeiltasten; Escape setzt zurück)",
+        "resizeValueText": "{cols} von {maxCols} Spalten, {rows} Zeilen",
+        "resizeTooltipTitle": "Panelgröße ändern",
+        "resizeTooltipMouse": "Maus: Ecke ziehen · Doppelklick setzt zurück",
+        "resizeTooltipKeyboard": "Tastatur: Pfeiltasten · Esc / Pos1 setzt zurück"
     },
     "component_scrollToButton": {
         "buttontext": "Zurück nach Oben"
@@ -297,6 +306,8 @@
     "component_D3MapLayerComponent": {
         "showMapControls": "Kartensteuerelemente einblenden",
         "hideMapControls": "Kartensteuerelemente ausblenden",
+        "collapsePanel": "Steuerelement einklappen",
+        "expandPanel": "Steuerelement ausklappen",
         "longitude": "Längengrad",
         "latitude": "Breitengrad",
         "data_set": "Datensatz",
@@ -404,17 +415,6 @@
                 "heading": "Trainings Daten Ansicht",
                 "content": ""
             }
-        },
-        "linechart": {
-            "dropdown": {
-                "country_average": "Landesdurchschnitt",
-                "grid_cell": "Gitterzelle"
-            }
-        }
-    },
-    "component_linechart": {
-        "dropdown": {
-            "select_filter": "Diagramm-Modus"
         }
     },
     "component_dataTable": {
@@ -423,7 +423,8 @@
         "page": "Seite",
         "button_previous": "zurück",
         "button_next": "weiter",
-        "dropdown": "Einträge"
+        "dropdown": "Einträge",
+        "truncated": "Zeige erste {count} Einträge"
     },
     "component_mainInfo": {
         "additionalInfo": "Klicken Sie bei Visualisierungskacheln mit zusätzlicher Hilfe auf das Info-Symbol oben rechts. Dort erfahren Sie, was dargestellt wird und wie Sie die Ansicht bedienen können.",
@@ -477,5 +478,80 @@
         "saveError": "Fehler beim Speichern der Metadaten.",
         "loading": "Spalten werden geladen…",
         "noColumns": "Dieser Datensatz hat keine Spalten."
+    },
+    "component_Molstar3DVis": {
+        "showMolstarUI": "Mol* UI-Steuerelemente einblenden",
+        "hideMolstarUI": "Mol* UI-Steuerelemente ausblenden",
+        "loadingViewer": "3D-Ansicht wird geladen…",
+        "viewerAriaLabel": "3D-Proteinstrukturansicht",
+        "resetOverviewCamera": "3D-Kamera auf Übersicht zurücksetzen",
+        "zoomInOverview": "Übersicht vergrößern",
+        "zoomOutOverview": "Übersicht verkleinern"
+    },
+    "component_map": {
+        "loadingMap": "Karte wird geladen…"
+    },
+    "page_upload_pdb": {
+        "heading": "PDB-Strukturdateien hochladen",
+        "dropZone": "(Drag 'n' drop) - .pdb-, .ent- oder flache .zip-Dateien hierher ziehen oder klicken",
+        "dropZoneIsDragActive": "PDB- oder ZIP-Dateien hierher ablegen...",
+        "ButtonUpload": "PDB- / ZIP-Dateien hochladen",
+        "openMolVis": "Zur 3D-Molekülansicht",
+        "feedback": {
+            "success": "PDB-Dateien erfolgreich in PostgreSQL gespeichert!",
+            "error": "Fehler beim Hochladen der PDB-Dateien.",
+            "progressText": "hochladen...",
+            "progressButton": "Wird hochgeladen...",
+            "progressWorkingOn": "wird bearbeitet",
+            "progressProcessed": "verarbeitet",
+            "progressDBIntegration": "Analyse & PostgreSQL-Speicherung...",
+            "progressStatusUnavailable": "Der Upload-Status konnte nach mehreren Versuchen nicht abgerufen werden. Die Verarbeitung kann auf dem Server weiterhin laufen.",
+            "invalidExtension": "Nur .pdb-, .ent- und .zip-Dateien werden unterstützt.",
+            "fileTooLarge": "überschreitet das Größenlimit von 1000 MB.",
+            "fileNameTooLong": "Dateiname ist zu lang (Limit: 120 Zeichen).",
+            "alreadyExistsBadge": "Bereits in DB",
+            "overwritePrompt": "Folgende PDB-Dateien existieren bereits in PostgreSQL und werden beim Upload überschrieben:",
+            "confirmOverwrite": "Überschreiben & hochladen",
+            "uploadNewOnly": "Nur neue hochladen",
+            "cancelOverwrite": "Abbrechen",
+            "statusStored": "gespeichert",
+            "statusUpdated": "aktualisiert (überschrieben)",
+            "statusExtracted": "entpackt & gespeichert",
+            "statusExtractedWithUpdates": "entpackt ({count} aktualisiert)",
+            "updatedFilesHeading": "Aktualisierte (überschriebene) PDB-Dateien ({count}):"
+        },
+        "scoreMatrix": {
+            "heading": "Score-Matrix-CSV-Dateien hochladen",
+            "dropZone": "(Drag 'n' drop) - .csv- oder flache .zip-Dateien mit Score-Matrizen hierher ziehen oder klicken",
+            "dropZoneIsDragActive": "CSV- oder ZIP-Dateien hierher ablegen...",
+            "ButtonUpload": "Score-Matrix-CSV / ZIP hochladen",
+            "uploadPdbFirstHint": "Laden Sie zuerst die PDB-Strukturen hoch. Jeder CSV-Dateiname muss bis auf die Endung einem vorhandenen PDB-Dateinamen entsprechen.",
+            "invalidExtension": "Nur .csv- und .zip-Dateien werden unterstützt.",
+            "matchedPdbBadge": "PDB vorhanden",
+            "noMatchingPdbBadge": "Keine passende PDB",
+            "matrixExistsBadge": "Matrix vorhanden",
+            "unmatchedBlockedPrompt": "Für folgende CSV-Dateien existiert keine passende PDB-Struktur in PostgreSQL. Laden Sie zuerst die PDB-Dateien hoch oder entfernen Sie diese aus der Warteschlange:",
+            "removeUnmatched": "Nicht zugeordnete CSV-Dateien entfernen",
+            "overwritePrompt": "Folgende PDB-Strukturen besitzen bereits eine gespeicherte Score-Matrix, die überschrieben wird:",
+            "updatedFilesHeading": "Aktualisierte (überschriebene) Score-Matrizen ({count}):",
+            "skippedUnmatchedHeading": "Übersprungene nicht zugeordnete CSV-Dateien aus ZIP ({count}):",
+            "success": "Score-Matrizen erfolgreich in PostgreSQL gespeichert!",
+            "error": "Fehler beim Hochladen der Score-Matrizen."
+        }
+    },
+    "page_molVis": {
+        "selectDatasetLabel": "PDB-Struktur-Datensatz",
+        "selectPlaceholder": "PDB-Struktur auswählen…",
+        "uploadedStructuresGroup": "PostgreSQL PDB-Strukturen",
+        "demoStructuresGroup": "Externe Demo-Strukturen",
+        "refreshStructures": "PDB-Liste aktualisieren",
+        "uploadMorePdb": "PDB- / ZIP-Dateien hochladen",
+        "titleLabel": "Titel",
+        "chainsLabel": "Ketten",
+        "atomsLabel": "Atome",
+        "sequenceLabel": "Sequenz (1D)",
+        "hoveredResiduesLabel": "Hover-Residuen",
+        "selectedResiduesLabel": "Ausgewählte Residuen",
+        "none": "Keine"
     }
 }

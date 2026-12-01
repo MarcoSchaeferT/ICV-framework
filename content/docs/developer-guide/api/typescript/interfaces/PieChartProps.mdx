@@ -7,31 +7,25 @@ title: PieChartProps
 
 ***
 
-Configuration contract for `PieChartComponent`.
-
-## Remarks
-
-The categorical pie chart presents discrete frequency or ratio distributions.
-When `isDummyMode` is `true`, it renders demonstration data with built-in color maps and tooltips.
-When `dataURL` is specified and `isDummyMode` is `false`, it queries the database through `useGetJSONData`
-and registers task execution with `useLoadingTask` for coordinated card spinner rendering.
+Configuration contract for [PieChartComponent](../functions/PieChart) (standard branch).
 
 ## Example
 
 ```tsx
-import type { PieChartProps } from "@/framework";
+import { PieChart, PieChartProps } from "@/framework";
 
-const props: PieChartProps = {
-  chartName: "dengue-serotype-distribution",
-  data: [
-    { name: "DENV-1", value: 128 },
-    { name: "DENV-2", value: 94 },
-    { name: "DENV-3", value: 37 },
-  ],
-  locale: "en",
-  isDummyMode: false,
-};
+const pieConfig = PieChartProps("serotype-piechart", [
+  { name: "DENV-1", value: 120 },
+  { name: "DENV-2", value: 85 },
+]);
+
+<PieChart chartProps={pieConfig} />;
 ```
+
+## Extends
+
+- [`BaseCartesianChartProps`](BaseCartesianChartProps)
+- `Omit`\<[`StandardOnlyChartProps`](StandardOnlyChartProps), `"data"`\>
 
 ## Properties
 
@@ -41,77 +35,107 @@ const props: PieChartProps = {
 
 Stable chart/container identifier.
 
+#### Inherited from
+
+[`BaseCartesianChartProps`](BaseCartesianChartProps).[`chartName`](BaseCartesianChartProps#chartname)
+
 ***
 
-### dataURL?
+### xLabel?
 
-> `optional` **dataURL?**: `string`
+> `optional` **xLabel?**: `string`
 
-Encoded backend database API URL.
+Optional custom X-axis label.
+
+#### Inherited from
+
+[`BaseCartesianChartProps`](BaseCartesianChartProps).[`xLabel`](BaseCartesianChartProps#xlabel)
+
+***
+
+### yLabel?
+
+> `optional` **yLabel?**: `string`
+
+Optional custom Y-axis label.
+
+#### Inherited from
+
+[`BaseCartesianChartProps`](BaseCartesianChartProps).[`yLabel`](BaseCartesianChartProps#ylabel)
+
+***
+
+### isLinked?
+
+> `optional` **isLinked?**: `boolean`
+
+Enables cross-view selection highlights and click/hover callbacks.
 
 #### Default Value
 
 ```ts
-""
+true
 ```
+
+#### Inherited from
+
+[`BaseCartesianChartProps`](BaseCartesianChartProps).[`isLinked`](BaseCartesianChartProps#islinked)
 
 ***
 
-### feature?
+### selectedXval?
 
-> `optional` **feature?**: `string`
+> `optional` **selectedXval?**: `string` \| `number` \| [`xValSelection`](xValSelection)
 
-Target feature name for data parsing.
+Externally controlled X value (or `{ x, label }` marker) to highlight.
 
-#### Default Value
+#### Inherited from
 
-```ts
-""
-```
+[`BaseCartesianChartProps`](BaseCartesianChartProps).[`selectedXval`](BaseCartesianChartProps#selectedxval)
 
 ***
 
-### data?
+### onClickEvent?
 
-> `optional` **data?**: `object`[]
+> `optional` **onClickEvent?**: (`point`) => `void`
 
-Discrete category labels and numeric counts.
+External click handler invoked with the clicked point.
 
-#### name
+#### Parameters
 
-> **name**: `string`
+##### point
 
-#### value
+[`ChartPoint`](ChartPoint)
 
-> **value**: `number`
+#### Returns
 
-#### Default Value
+`void`
 
-```ts
-[]
-```
+#### Inherited from
 
-***
-
-### locale?
-
-> `optional` **locale?**: `string`
-
-Locale used for value formatting.
-
-#### Default Value
-
-```ts
-"en"
-```
+[`BaseCartesianChartProps`](BaseCartesianChartProps).[`onClickEvent`](BaseCartesianChartProps#onclickevent)
 
 ***
 
-### translations?
+### onHoverEvent?
 
-> `optional` **translations?**: `any`
+> `optional` **onHoverEvent?**: (`point`) => `void`
 
-`next-intl` translator for chart labels and tooltips.
+External hover handler invoked with the hovered point or `null` on pointer leave.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint) \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`BaseCartesianChartProps`](BaseCartesianChartProps).[`onHoverEvent`](BaseCartesianChartProps#onhoverevent)
 
 ***
 
@@ -119,7 +143,7 @@ Locale used for value formatting.
 
 > `optional` **isDummyMode?**: `boolean`
 
-Uses bundled demonstration data.
+Renders built-in demonstration records.
 
 #### Default Value
 
@@ -127,18 +151,56 @@ Uses bundled demonstration data.
 false
 ```
 
-***
+#### Inherited from
 
-### dataMode?
-
-> `optional` **dataMode?**: `"linked"` \| `"generic"`
-
-Selects the reusable row-oriented chart adapter used by layout templates.
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isDummyMode`](StandardOnlyChartProps#isdummymode)
 
 ***
 
-### rowLimit?
+### isLoading?
 
-> `optional` **rowLimit?**: `number` \| `null`
+> `optional` **isLoading?**: `boolean`
 
-Maximum number of generic dataset rows rendered before truncation.
+Direct data-loading state forwarded from external fetch wrappers inside `interaction.tsx`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isLoading`](StandardOnlyChartProps#isloading)
+
+***
+
+### errorMessage?
+
+> `optional` **errorMessage?**: `string`
+
+Error from an external data or metadata request.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`errorMessage`](StandardOnlyChartProps#errormessage)
+
+***
+
+### featureDescription?
+
+> `optional` **featureDescription?**: `string`
+
+Optional metric description displayed in tooltips when using external `data`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`featureDescription`](StandardOnlyChartProps#featuredescription)
+
+***
+
+### data?
+
+> `optional` **data?**: [`PieChartDatum`](../type-aliases/PieChartDatum)[]
+
+Discrete category/value records or `ChartPoint[]`.
+
+#### Default Value
+
+```ts
+[]
+```

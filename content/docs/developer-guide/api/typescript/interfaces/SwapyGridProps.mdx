@@ -1,0 +1,162 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: SwapyGridProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Props accepted by [SwapyGrid](../variables/SwapyGrid).
+
+## Example
+
+```tsx
+import { ViewCard, type SwapyGridProps } from "@/framework";
+
+const gridProps: SwapyGridProps = {
+  cols: 24,
+  viewportHeightVh: 120,
+  children: (
+    <ViewCard id="dengue-map" span={[9, 24]} title="Dengue Serotype Distribution">
+      <div id="dengue-map-slot" />
+    </ViewCard>
+  ),
+};
+```
+
+## Extended by
+
+- [`ViewPageShellProps`](ViewPageShellProps)
+
+## Properties
+
+### children
+
+> **children**: `ReactNode`
+
+Grid cards ([ViewCard](../variables/ViewCard)) rendered inside the layout.
+
+***
+
+### cols?
+
+> `optional` **cols?**: `number`
+
+Number of grid columns when `autoFit` is `false`.
+
+#### Default Value
+
+```ts
+24
+```
+
+***
+
+### minCardWidth?
+
+> `optional` **minCardWidth?**: `number`
+
+Minimum card width in pixels before cards automatically reflow onto additional rows.
+Applies to both proportional (`cols`) layouts and `autoFit` grids. Set to `0` to disable reflow.
+
+#### Default Value
+
+```ts
+380
+```
+
+***
+
+### autoFit?
+
+> `optional` **autoFit?**: `boolean`
+
+When `true`, uses CSS Grid `repeat(auto-fit, minmax(min(100%, minCardWidth), 1fr))`
+for equal-width card decks (such as `span={[9, 1]}`). When `false`, preserves the
+proportional `cols` grid while widening cards that would drop below `minCardWidth`.
+
+#### Default Value
+
+```ts
+false
+```
+
+***
+
+### viewportHeightVh?
+
+> `optional` **viewportHeightVh?**: `number`
+
+Total grid viewport height in `vh` units before subtracting navbar and gap offsets.
+
+#### Default Value
+
+```ts
+120
+```
+
+***
+
+### swapyEnabled?
+
+> `optional` **swapyEnabled?**: `boolean`
+
+Whether Swapy drag-and-drop slot swapping is enabled.
+
+#### Default Value
+
+```ts
+true
+```
+
+***
+
+### swapMode?
+
+> `optional` **swapMode?**: `"drop"` \| `"hover"`
+
+Swapy interaction trigger mode.
+
+#### Default Value
+
+```ts
+"hover"
+```
+
+***
+
+### swapAnimation?
+
+> `optional` **swapAnimation?**: `"none"` \| `"spring"` \| `"dynamic"`
+
+Swapy animation preset.
+
+#### Default Value
+
+```ts
+"dynamic"
+```
+
+***
+
+### sidebarPageId?
+
+> `optional` **sidebarPageId?**: `string`
+
+Optional page identifier that mounts a collapsible `SidebarRight` chart registry
+inside the shared Swapy drag-and-drop container.
+
+***
+
+### sidebarDefaultOpen?
+
+> `optional` **sidebarDefaultOpen?**: `boolean`
+
+Initial open state of the right sidebar when `sidebarPageId` is provided.
+
+#### Default Value
+
+```ts
+true
+```

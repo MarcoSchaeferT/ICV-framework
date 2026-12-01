@@ -70,7 +70,7 @@ export function useMapPosition({ map, latitude, longitude, zoom }: UseMapPositio
         const currentZoom = Math.round(map.getZoom() * 100) / 100;
 
         if (currentCenterLat !== latitude || currentCenterLng !== longitude || currentZoom !== zoom) {
-            map.setView([latitude, longitude], zoom);
+            map.setView([latitude, longitude], zoom, { animate: false });
         }
     }, [latitude, longitude, zoom, map]);
 }

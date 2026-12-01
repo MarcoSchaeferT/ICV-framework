@@ -1,5 +1,6 @@
 
 import { isEnsoSuitabilityColumn } from "@/app/[locale]/home/showCases/ENSO_Suitability/schema";
+import { toFiniteNumberOrNull } from "@/components/plots/shared/chartMetadata";
 
 /**
  * Metadata dictionary mapping feature column names to physical dimension units, descriptions, and dataset availability metadata.
@@ -16,7 +17,7 @@ import { isEnsoSuitabilityColumn } from "@/app/[locale]/home/showCases/ENSO_Suit
  *     valuename: "mean",
  *     dimension: "probability",
  *     description: "Aedes albopictus habitat suitability",
- *     availability: "2024-01 to 2024-12",
+ *     availability: true,
  *   },
  * };
  * ```
@@ -29,8 +30,8 @@ export type metaDataT = {
     dimension: string;
     /** Human-readable description of the environmental variable */
     description: string;
-    /** Temporal or spatial dataset availability range string */
-    availability: string;
+    /** Whether the feature column is available for display */
+    availability: boolean;
   };
 };
 
@@ -62,7 +63,7 @@ const warnedFeatures = new Set<string>();
  * import { alignFeature_to_Metadata, type MetadataRecord } from "@/framework";
  *
  * const metaData: MetadataRecord = {
- *   temp_kelvin: { valuename: "temp_kelvin", dimension: "K", description: "Surface temperature", availability: "2020" }
+ *   temp_kelvin: { valuename: "temp_kelvin", dimension: "K", description: "Surface temperature", availability: true }
  * };
  * const { value, unit } = alignFeature_to_Metadata(300.15, "temp_kelvin", metaData, true);
  * // Returns { value: 27, unit: "°C" }
@@ -70,7 +71,7 @@ const warnedFeatures = new Set<string>();
  */
 export function alignFeature_to_Metadata(value: number, featureName: string, metaData: metaDataT, isDecimals?: boolean): { value: number, unit: string } {
   let unit = "";
-  let d = value;
+  const numericValue = toFiniteNumberOrNull(value);
 
   const isSuitability = isEnsoSuitabilityColumn(featureName);
 
@@ -87,44 +88,43 @@ export function alignFeature_to_Metadata(value: number, featureName: string, met
     }
     if (isSuitability) {
       unit = "%";
-      d = Math.round(Number(d) * 100);
+      return {
+        value: numericValue === null ? NaN : Math.round(numericValue * 100),
+        unit,
+      };
     }
-    return { value: d, unit };
+    return { value: numericValue ?? NaN, unit };
   }
 
   if (isSuitability && (!unit || unit === "NA")) {
     unit = "%";
   }
 
+  const description = metaData[featureName].description || "";
+  const isPrecipitation =
+    description.includes("precipitation") || description.includes("Niederschlag");
 
-  // ToDo: avoid hardcoded adjustments
-  // convert precipitation values from m to mm
-  if (metaData[featureName].description.includes("precipitation") || metaData[featureName].description.includes("Niederschlag")) {
-
-    value = Math.round(Number(d) * 1000);
-    if (isDecimals) {
-      value = Math.round(Number(d) * 1000 * 10) / 10;
-    }
-
+  if (isPrecipitation) {
     unit = unit === "m/day" ? "mm/day" : "mm";
-    // round percentage values to whole numbers
+    if (numericValue === null) return { value: NaN, unit };
+    value = isDecimals
+      ? Math.round(numericValue * 1000 * 10) / 10
+      : Math.round(numericValue * 1000);
   } else if (unit === "%") {
-    value = Math.round(Number(d) * 100);
-    // convert Kelvin to Celsius
+    if (numericValue === null) return { value: NaN, unit };
+    value = Math.round(numericValue * 100);
   } else if (unit === "K") {
-    value = Math.round((Number(d) - 273.15));
-    if (isDecimals) {
-      value = Math.round((Number(d) - 273.15) * 100) / 100;
-    }
     unit = "°C";
-  }
-  else {
-
-    value = Math.round(Number(d) * 100) / 100;
+    if (numericValue === null) return { value: NaN, unit };
+    value = isDecimals
+      ? Math.round((numericValue - 273.15) * 100) / 100
+      : Math.round(numericValue - 273.15);
+  } else {
+    if (numericValue === null) return { value: NaN, unit };
+    value = Math.round(numericValue * 100) / 100;
   }
 
   return { value, unit };
-
 }
 
 

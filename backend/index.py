@@ -11,8 +11,15 @@ from flask import Flask, Response
 from flask import request
 from flask import jsonify
 from backend.upload_request import DirectUploadRequest
+from functools import lru_cache
+import gzip
 import time
 import json
+
+try:
+    import orjson
+except ImportError:  # Local development can still run before dependencies are refreshed.
+    orjson = None
 from backend.routes.setFilesToDB.db_utils import get_db_connection
 from psycopg import sql as psycopg_sql
 import os
@@ -26,7 +33,6 @@ from pydantic import Field, ValidationError
 from backend.schemas import (
     BaseSchema,
     CellId,
-    ImagePath,
     LangCode,
     MapName,
     UploadId,
@@ -43,6 +49,7 @@ from backend.routes.getDataFromDB.route_getListOfRelationsDB  import route_getLi
 from backend.routes.setEntryToTable.route_setEntryToTable import route_setEntryToTable
 from backend.routes.columnMetadata.route_columnMetadata import route_columnMetadata, ensure_metadata_tables
 from backend.routes.manageDB.route_manageDB import route_manageDB
+from backend.routes.pdb import route_pdb, ensure_pdb_table_exists
 from backend import metadata_utils
 from backend.metadata_utils import getMetaDataPath, loadMetadataCSV
 from backend.routes.processData.uncertaintyVis import (
@@ -58,7 +65,6 @@ from backend.routes.processData.svg_utils import SVG_RENDER_LOCK
 from backend.routes.processData.route_processData import route_processData
 from backend.cache import response_cache
 from backend.routes.processData.enso_schema import is_enso_suitability_column
-import json
 
 
 app = Flask(__name__)
@@ -90,13 +96,21 @@ class DataPaths:
 
     ``data_sets_save_location`` holds per-upload work directories; it is not
     a durable dataset catalog. PostgreSQL holds the imported relation data.
+
+    Attributes:
+        germany_map_states: Compressed GeoJSON archive of German states.
+        germany_map_districts: Compressed GeoJSON archive of German districts.
+        world_map: Compressed GeoJSON archive of world boundaries.
+        capitals: Compressed GeoJSON archive of capital locations.
+        data_sets_save_location: Temporary root for streamed upload batches.
+        meta_data: CSV fallback for localized column metadata.
+        usa_map: Compressed GeoJSON archive of US boundaries.
     """
     germany_map_states: Path
     germany_map_districts: Path
     world_map: Path
     capitals: Path
     data_sets_save_location: Path
-    images: Path
     meta_data: Path
     usa_map: Path
 
@@ -107,7 +121,6 @@ class DataPaths:
         self.world_map = Path(__file__).parent / "assets" / "worldmap_midRes.geo.json.tgz"
         self.capitals = Path(__file__).parent / "assets" / "capitals.geo.json.tgz"
         self.data_sets_save_location = Path(__file__).parent / "assets" / "uploads_tmp"
-        self.images = Path(__file__).parent / "assets" / "images"
         self.meta_data: Path = Path(__file__).parent.parent / "messages" / "metaData.csv"
         self.usa_map = Path(__file__).parent / "assets" / "USA_map.geo.json.tgz"
 
@@ -124,9 +137,11 @@ app.register_blueprint(route_setEntryToTable, url_prefix='/api/setEntryToTable')
 app.register_blueprint(route_columnMetadata, url_prefix='/api/columnMetadata')
 app.register_blueprint(route_manageDB, url_prefix='/api/manageDB')
 app.register_blueprint(route_processData, url_prefix='/api/processData')
+app.register_blueprint(route_pdb, url_prefix='/api/pdb')
 
-# Create column_metadata_en/de tables if they don't exist.
+# Create column_metadata_en/de and pdb_structures tables if they don't exist.
 ensure_metadata_tables()
+ensure_pdb_table_exists()
 
 
 
@@ -150,6 +165,10 @@ def test():
 class UploadStatusParams(BaseSchema):
     """Query parameters for polling upload progress and status.
 
+    Attributes:
+        id: Upload UUID returned by the upload endpoint, for example
+            ``550e8400-e29b-41d4-a716-446655440000``.
+
     Example:
         ```python
         params = UploadStatusParams(id="550e8400-e29b-41d4-a716-446655440000")
@@ -160,6 +179,9 @@ class UploadStatusParams(BaseSchema):
 
 class GetMapDataParams(BaseSchema):
     """Query parameters for retrieving packaged GeoJSON maps.
+
+    Attributes:
+        mapName: Asset registry key, for example ``germany_map_states``.
 
     Example:
         ```python
@@ -172,6 +194,10 @@ class GetMapDataParams(BaseSchema):
 class DatasetsMetadataParams(BaseSchema):
     """Query parameters for retrieving localized datasets metadata.
 
+    Attributes:
+        LANGID: Metadata language code ``en`` or ``de``; defaults to ``en``.
+        relationName: Optional relation filter; an empty string loads all rows.
+
     Example:
         ```python
         params = DatasetsMetadataParams(LANGID="en", relationName="observations")
@@ -181,19 +207,14 @@ class DatasetsMetadataParams(BaseSchema):
     relationName: Optional[str] = ""
 
 
-class GetImageParams(BaseSchema):
-    """Query parameters for reading a packaged JPEG image.
-
-    Example:
-        ```python
-        params = GetImageParams(imagePath="sample.jpg")
-        ```
-    """
-    imagePath: ImagePath
-
-
 class CellChartDataParams(BaseSchema):
     """Query parameters for fetching cell-level chart data.
+
+    Attributes:
+        chart: Chart family, ``enso`` or ``uncertainty``.
+        cellID: Nonnegative primary key of the selected spatial grid cell.
+        dataset: ENSO forecast relation; defaults to the albopictus relation.
+        locale: ENSO label language ``en`` or ``de``; omitted values use English.
 
     Example:
         ```python
@@ -208,6 +229,13 @@ class CellChartDataParams(BaseSchema):
 
 class UncertaintySvgParams(BaseSchema):
     """Query parameters for rendering cell-level SVG plots.
+
+    Attributes:
+        filename: SVG artifact name, for example ``climate_forecast_cell.svg``.
+        cellID: Nonnegative primary key of the selected spatial grid cell.
+        dataset: ENSO forecast relation; defaults to the albopictus relation.
+        month: Optional three-letter month key such as ``aug`` for an ENSO plot.
+        locale: ENSO label language ``en`` or ``de``; omitted values use English.
 
     Example:
         ```python
@@ -245,13 +273,31 @@ def getUploadStatus():
     return jsonify(upload_state.get_status(params.id))
 
 
+@lru_cache(maxsize=16)
+def _get_encoded_map_data(map_name: str, archive_path: str, encoding: str) -> tuple[bytes, str, int]:
+    """Load, JSON-serialize, and optionally gzip-compress one packaged GeoJSON map.
+
+    Args:
+        map_name: Supported basemap identifier from the asset registry.
+        archive_path: Filesystem path to the compressed ``.tgz`` GeoJSON archive.
+        encoding: Content encoding requested by the client (``gzip`` or ``identity``).
+    """
+    data = load_TAR_GZ_JSON(Path(archive_path))
+    if orjson is not None:
+        raw = orjson.dumps(data)
+    else:
+        raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    body = gzip.compress(raw, compresslevel=5) if encoding == "gzip" else raw
+    return body, encoding, len(raw)
+
+
 @swag_from('API_docs/get_map_data.yml')
 @app.route("/api/getMapData", methods=["GET"])
 def getMap():
     """Serve one packaged GeoJSON map selected by the ``mapName`` query field.
 
     Unknown names return HTTP 404; missing names return HTTP 400. Map names
-    are resolved through a fixed local asset registry.
+    are resolved through a fixed local asset registry and cached per worker.
     """
     try:
         params = GetMapDataParams.model_validate({"mapName": request.args.get("mapName")})
@@ -271,8 +317,19 @@ def getMap():
         return jsonify({"error": f"Map '{params.mapName}' not found!"}), 404
 
     try:
-        data = load_TAR_GZ_JSON(map_paths[params.mapName])
-        return jsonify(data)
+        encoding = "gzip" if request.accept_encodings["gzip"] > 0 else "identity"
+        body, resolved_encoding, uncompressed_length = _get_encoded_map_data(
+            params.mapName,
+            str(map_paths[params.mapName]),
+            encoding,
+        )
+        response = Response(body, status=200, content_type="application/json; charset=utf-8")
+        if resolved_encoding == "gzip":
+            response.headers["Content-Encoding"] = "gzip"
+        response.headers["Vary"] = "Accept-Encoding"
+        response.headers["Cache-Control"] = "public, max-age=86400"
+        response.headers["X-Uncompressed-Length"] = str(uncompressed_length)
+        return response
     except Exception as e:
         print(f"Error reading map data for {params.mapName}:", e)
         return jsonify({"error": f"Error reading map data for {params.mapName}: {e}"}), 500
@@ -326,7 +383,7 @@ def _load_metadata_from_db(lang: str, relation_name: str = "") -> dict:
                 "datatype": "float",
                 "dimension": "probability",
                 "description": "Habitat suitability",
-                "availability": "1",
+                "availability": True,
             }
         }
         ```
@@ -359,7 +416,7 @@ def _load_metadata_from_db(lang: str, relation_name: str = "") -> dict:
                     "datatype": dt,
                     "dimension": dim,
                     "description": description or "",
-                    "availability": str(availability) if availability is not None else "0",
+                    "availability": bool(availability),
                 }
     return data
 
@@ -399,33 +456,6 @@ def getDatasetsMetadata():
     return json.dumps(data)
 
 
-@swag_from('API_docs/get_image.yml')
-@app.route("/api/get_image", methods=["GET"])
-def get_image():
-    """Read an image from the configured image directory as JPEG bytes.
-
-    The ``imagePath`` query field names the requested file. Missing files
-    return HTTP 400 and read failures return HTTP 500.
-    """
-    try:
-        params = GetImageParams.model_validate({"imagePath": request.args.get("imagePath")})
-    except ValidationError:
-        return jsonify({"error": "Invalid or missing image path"}), 400
-
-    image_os_path = os.path.join(dataPaths.images, params.imagePath)
-    print("image_path", image_os_path)
-    if not os.path.exists(image_os_path):
-        return jsonify({"error": "Invalid or missing image path"}), 400
-
-    try:
-        with open(image_os_path, "rb") as image_file:
-            image_data = image_file.read()
-        return image_data, 200, {"Content-Type": "image/jpeg"}
-    except Exception as e:
-        print("Error reading image file: load_image", e)
-        return jsonify({"error": f"Error reading image file load_image: {e}"}), 500
-
-
 @app.route("/api/get_cell_chart_data", methods=["GET"])
 @swag_from('API_docs/get_cell_chart_data.yml')
 def get_cell_chart_data():
@@ -457,8 +487,8 @@ def get_cell_chart_data():
         cache_key = f"json:uq:v1:{params.cellID}"
         scopes = tuple(dataset_template.format(month=m) for m in range(1, 13))
     try:
-        data = response_cache.get(cache_key)
-        if data is None:
+        payload = response_cache.get(cache_key)
+        if payload is None:
             if params.chart == "enso":
                 data = build_ENSO_suitability_data(
                     cell_id=params.cellID, dataset_template=params.dataset, locale=locale
@@ -469,16 +499,19 @@ def get_cell_chart_data():
                     months_range=range(1, 13),
                 )
             if data is not None:
+                payload = json.dumps(
+                    data, allow_nan=False, separators=(",", ":")
+                ).encode("utf-8")
                 response_cache.set(
-                    cache_key, data, scopes=scopes,
-                    size_bytes=len(json.dumps(data, allow_nan=False)),
+                    cache_key, payload, scopes=scopes,
+                    size_bytes=len(payload),
                 )
     except Exception:
         app.logger.exception("Cell chart data generation failed")
         return jsonify({"error": "Cell chart data generation failed"}), 500
-    if data is None:
+    if payload is None:
         return jsonify({"error": f"No data found for cellID {params.cellID}"}), 404
-    response = jsonify(data)
+    response = Response(payload, mimetype="application/json")
     response.headers["Cache-Control"] = "no-cache"
     return response
 

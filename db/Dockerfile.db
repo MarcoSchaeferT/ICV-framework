@@ -1,7 +1,7 @@
 # Keep production pinned while allowing a same-major rollback image to be
 # built explicitly with --build-arg POSTGRES_VERSION=17.5.
 ARG POSTGRES_VERSION=17.11
-FROM postgres:${POSTGRES_VERSION}-alpine
+FROM postgres:${POSTGRES_VERSION}-alpine AS production
 
 
 # Tag the image

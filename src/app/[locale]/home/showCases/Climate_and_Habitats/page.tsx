@@ -1,23 +1,19 @@
 
 "use client";
 
-import React, { useRef, useEffect, useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import {apiRoutes } from "@/app/api_routes";
-import { InterfaceContextProvider, useInterfaceContext, interfaceContextI } from '@/components/contexts/InterfaceContext';
-import SGridPlotCard from '@/components/layout/SwapyGridPlotCard';
-import { CardPropsClass } from '@/components/layout/CardWrapper';
-import { availableColorMapsNames } from '@/components/plots/maps/constants';
+import { useInterfaceContext } from '@/components/contexts/InterfaceContext';
+import { ViewPageShell, ViewCard } from '@/components/layout/ViewComposition';
+import { availableColorMapsNames } from '@/components/plots/colorMaps';
 import LeafD3MapLayerComponent, {LeafD3MapLayerProps}  from '@/components/plots/maps/LeafD3Map';
-import D3ExampleChartComponent, { ExampleChartProps } from '@/components/plots/templates/plotTemplate';
-import { createSwapy, Swapy } from 'swapy';
-import LinechartComponent, { LinechartProps } from '@/components/plots/linechart/linechart';
-import { LeafletComponentProps } from '@/components/plots/maps/BaseMap';
+import { LoadingSpinnerProvider } from '@/components/plots/maps/utils/loadingSpinner';
+import LinechartComponent from '@/components/plots/linechart/linechart';
+import { useSpatialFeatureLinechartProps } from './interaction';
 import { useLocale ,useTranslations } from "next-intl";
 import { t_richConfig } from "@/app/const_store";
 import { useGetJSONData } from "@/app/hooks/useFetchAndCache";
 import { metaDataT } from '@/components/plots/MetaDataHandler';
-import {ViewMainInfoComponent} from '@/components/ViewPageMainInfo';
-import { useUIContext } from '@/components/contexts/UIContext';
 import { MDXContentProvider } from '@messages/markdown/MDXContentProvider';
 import { Locale } from '@/i18n/routing';
 
@@ -33,7 +29,7 @@ const isSWAPY = true;
  * speed. The suitability map publishes viewport coordinates to
  * `InterfaceContext`; the climate maps receive them. Line charts use the
  * selected geography to query the corresponding feature series. Each
- * `SGridPlotCard` owns its own loading state.
+ * {@link ViewCard} owns its own loading state.
  *
  * @see {@link DynamicLineChart} for feature and geography query assembly.
  */
@@ -42,9 +38,6 @@ export default function Home() {
   const locale = useLocale() as Locale;
   const t = useTranslations("page_home.ShowCases.page_Climate_and_Habitats");
   let md = MDXContentProvider[locale];
-
-  const UI_contextT = useUIContext();
-  const layoutSizes = UI_contextT.layoutDims;
 
   let mainInfoHeading = t('mainInfo.heading');
 
@@ -58,6 +51,7 @@ export default function Home() {
   mapPropsWorld_precipitation.center = [4.8,-68.8];
   mapPropsWorld_precipitation.zoom = 3.0;
   mapPropsWorld_precipitation.mapUIsettings.defaultLayerOpacity = 0.95;
+  mapPropsWorld_precipitation.mapUIsettings.areSettingsOpen = false;
   mapPropsWorld_precipitation.mapUIsettings.isColorMapLegend = true;
   mapPropsWorld_precipitation.mapUIsettings.isFeatureSelectionDropdown = true;
   mapPropsWorld_precipitation.mapUIsettings.isDatasetSelectionDropdown = false;
@@ -133,7 +127,7 @@ let p2 = mapPropsWorld_prediction
   p2.center = mapPropsWorld_precipitation.center;
   p2.zoom = mapPropsWorld_precipitation.zoom;
   p2.mapUIsettings.defaultLayerOpacity = 0.95;
-  p2.mapUIsettings.areSettingsOpen = true;
+  p2.mapUIsettings.areSettingsOpen = false;
   p2.mapUIsettings.isLongitudeSlider = false;
   p2.mapUIsettings.isLatitudeSlider = false;
   p2.mapUIsettings.isZoomSlider = false;
@@ -181,92 +175,83 @@ let p2 = mapPropsWorld_prediction
 
 
 
-  // intitialize data table context
-  useInterfaceContext();
-
-
-  // set up swapy (client side only)
-  const swapyRef = useRef<Swapy | null>(null)
-  const swapContainerRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const container =swapContainerRef.current;
-    console.log("container", container)
-    if(isSWAPY && container) {
-      swapyRef.current = createSwapy(container,{
-        animation: 'dynamic', // dynamic or spring or none
-        manualSwap: false,
-        swapMode: 'drop', //'hover' | 'drop';
-        autoScrollOnDrag: true,
-        // dragAxis: 'x',
-        // dragOnHold: true
-      })
-      swapyRef.current?.enable(isSWAPY)
-
-      return () => {
-        // Destroy the swapy instance on component destroy
-        swapyRef.current?.destroy()
-      }
-    }
-  }, []);
-
-    const c = useInterfaceContext();
-    useEffect(() => {
-    if(c.curMonth === -1) c.setCurMonth(Number(defaultMonth));
-  }, [ ]);
-
+  const variablePanels = [
+    {
+      id: "Map2",
+      featureRaw: "prob_" + defaultMonth,
+      title: t.rich('card_map_suitability', {...t_richConfig})?.toString() || 'Habitat Suitability',
+      chartTitle: t.rich('card_suitability', {...t_richConfig})?.toString() || 'Suitability',
+      mapProps: p2,
+      glow: true,
+    },
+    {
+      id: "Map1",
+      featureRaw: "tp_" + defaultMonth,
+      title: t.rich('card_map_precipitation', {...t_richConfig})?.toString() || 'Precipitation',
+      chartTitle: t.rich('card_precipitation', {...t_richConfig})?.toString() || 'Precipitation',
+      mapProps: mapPropsWorld_precipitation,
+      glow: false,
+    },
+    {
+      id: "Map3",
+      featureRaw: "t2m_" + defaultMonth,
+      title: t.rich('card_map_temperature', {...t_richConfig})?.toString() || 'Temperature',
+      chartTitle: t.rich('card_temperature', {...t_richConfig})?.toString() || 'Temperature',
+      mapProps: mapPropsWorld3_temperature,
+      glow: false,
+    },
+    {
+      id: "Map5",
+      featureRaw: "d2m_" + defaultMonth,
+      title: t.rich('card_map_dewpoint', {...t_richConfig})?.toString() || 'Dew point',
+      chartTitle: t.rich('card_dewpoint', {...t_richConfig})?.toString() || 'Dew point',
+      mapProps: mapPropsWorld_dewpoint,
+      glow: false,
+    },
+    {
+      id: "Map4",
+      featureRaw: "si10_" + defaultMonth,
+      title: t.rich('card_map_windSpeed', {...t_richConfig})?.toString() || 'Wind speed',
+      chartTitle: t.rich('card_windSpeed', {...t_richConfig})?.toString() || 'Wind speed',
+      mapProps: mapPropsWorld_windspeed,
+      glow: false,
+    },
+  ];
 
   // build the page
   return (
-     <>
-   
-     <main className="flex max-h-fit flex-col items-center justify-between " style={{paddingTop: layoutSizes.gapSize}}>
-      <InterfaceContextProvider>
-      <ViewMainInfoComponent heading={mainInfoHeading} mdxContent={md.pages.ShowCases.ClimateAndHabitats} />
-
-      {/*** START: grid layout ***/}
-      <div ref={swapContainerRef} className={`w-full grid grid-cols-20 md:grid-cols-20`} style={{
-              gridTemplateRows: `repeat(auto-fill, minmax(${layoutSizes.rowSpanSize}vh, ${layoutSizes.rowSpanSize}vh))`,
-              gap: `${layoutSizes.gapSize}px`,
-              height: `calc(160vh - ${layoutSizes.topNavbarHeight}px - ${layoutSizes.gapSize*1}px)`,
-               
-             paddingRight: `${layoutSizes.gapSize}px`,
-             paddingLeft: `${layoutSizes.gapSize}px`,
-      }}>
-      {/*** Grid Cells ***/}
-         <DynamicLineChart featureRaw={"prob_" + defaultMonth} name={t.rich('card_suitability', {...t_richConfig})?.toString() || "Suitability"}/>
-         <DynamicLineChart featureRaw={"tp_" + defaultMonth}  name={t.rich('card_precipitation', {...t_richConfig})?.toString() || "Precipitation"}/>
-        <DynamicLineChart featureRaw={"t2m_" + defaultMonth} name={t.rich('card_temperature', {...t_richConfig})?.toString() || 'Temperature'}/>
-        <DynamicLineChart featureRaw={"d2m_" + defaultMonth} name={t.rich('card_dewpoint', {...t_richConfig})?.toString() || "Dew point"}/>
-        <DynamicLineChart featureRaw={"si10_" + defaultMonth} name={t.rich('card_windSpeed', {...t_richConfig})?.toString() || "Wind speed"}/>
-       
-        {/*<SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat1","","","", )}> <ShowDataSet query='country' locale={locale} t={t} /> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat2","","","",)}> <ShowDataSet query = 'feature' locale={locale} t={t}/> </SGridPlotCard>
-        {/*<SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat3","","","", )}> <ShowDataSet query = 'colorMap' locale={locale} t={t}/> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat4","","","", )}> <ShowDataSet query = 'dataSet' locale={locale} t={t}/> </SGridPlotCard>*/}
-        {/*
-          <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat1","","","", )}> <ShowDataSet query='dataSet' locale={locale} t={t} /> </SGridPlotCard>
-      <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat2","","","", )}> <ShowDataSet query='country' locale={locale} t={t} /> </SGridPlotCard>
-      <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat3","","","",)}> <ShowDataSet query = 'hardcodededFeature' locale={locale} t={t}/> </SGridPlotCard>
-*/}
-         <SGridPlotCard rowColSpan={[6,4]} cardProps={CardPropsClass("Map2",t.rich('card_map_suitability', {...t_richConfig})?.toString() || 'Habitat Suitability',"","")} glow={true}><LeafD3MapLayerComponent props={p2}/></SGridPlotCard>
-        <SGridPlotCard rowColSpan={[6,4]} cardProps={CardPropsClass("Map1",t.rich('card_map_precipitation', {...t_richConfig})?.toString() || 'Precipitation',"","")}><LeafD3MapLayerComponent props={mapPropsWorld_precipitation}/></SGridPlotCard>
-         <SGridPlotCard rowColSpan={[6,4]} cardProps={CardPropsClass("Map3",t.rich('card_map_temperature', {...t_richConfig})?.toString() || 'Temperature',"","")}><LeafD3MapLayerComponent props={mapPropsWorld3_temperature}/></SGridPlotCard>
-        <SGridPlotCard rowColSpan={[6,4]} cardProps={CardPropsClass("Map5",t.rich('card_map_dewpoint', {...t_richConfig})?.toString() || 'Dew point',"","")}><LeafD3MapLayerComponent props={mapPropsWorld_dewpoint}/></SGridPlotCard>
-        <SGridPlotCard rowColSpan={[6,4]} cardProps={CardPropsClass("Map4",t.rich('card_map_windSpeed', {...t_richConfig})?.toString() || 'Wind speed',"","")}><LeafD3MapLayerComponent props={mapPropsWorld_windspeed}/></SGridPlotCard>
-       
-
-        
-
-      </div>
-      </InterfaceContextProvider>
-      </main>
-
-     
-      <div/>
-
-      </>
-    );
-  
+    <ViewPageShell
+      heading={mainInfoHeading}
+      infoMdx={md.pages.ShowCases.ClimateAndHabitats}
+      autoFit
+      swapMode="drop"
+      swapyEnabled={isSWAPY}
+    >
+      {/*** Paired Variable Grid Cells (Line Chart + Spatial Map) ***/}
+      {variablePanels.map((panel) => (
+        <ViewCard
+          key={panel.id}
+          id={panel.id}
+          span={[9, 1]}
+          title={panel.title}
+          glow={panel.glow}
+        >
+          <div className="flex size-full min-h-0 min-w-0 flex-col">
+            <div className="relative h-[34%] min-h-[155px] shrink-0 border-b border-slate-200/80 px-1 pt-1">
+              <LoadingSpinnerProvider>
+                <DynamicLineChart featureRaw={panel.featureRaw} name={panel.chartTitle} />
+              </LoadingSpinnerProvider>
+            </div>
+            <div className="gridPlotCardContent relative min-h-0 min-w-0 flex-1">
+              <LoadingSpinnerProvider>
+                <LeafD3MapLayerComponent props={panel.mapProps} />
+              </LoadingSpinnerProvider>
+            </div>
+          </div>
+        </ViewCard>
+      ))}
+    </ViewPageShell>
+  );
 }
 
 
@@ -380,63 +365,54 @@ function ShowDataSet({ query, locale, t }: { query: string ; locale: string; t: 
  * ```
  */
 function DynamicLineChart({ featureRaw, name }: { featureRaw: string, name: string }) {
-  let c = useInterfaceContext();
+  const c = useInterfaceContext();
   const locale = useLocale();
-  let t = useTranslations("page_trainingDataView.linechart");
-
 
   let dataSet = new URL("http://blub"+c.curDatasetURL).searchParams.get('relationName');
   if (featureRaw.startsWith("prob_")) {
     dataSet = "t_2024_monthly_mean_4_ocsvm_albopictus_predictions_2023_mod";
   }
-  let a3 = c.mapSelectionObj 
-    ? (c.mapSelectionObj.properties.iso_a3 || c.mapSelectionObj.properties.gu_a3 || c.mapSelectionObj.properties.ISO_A3 || 'COL') 
-    : 'COL'; 
+  const a3 = c.mapSelectionObj
+    ? (c.mapSelectionObj.properties.iso_a3 || c.mapSelectionObj.properties.gu_a3 || c.mapSelectionObj.properties.ISO_A3 || 'COL')
+    : 'COL';
   let feature = featureRaw;
-
-  
-  
-  if (!featureRaw.includes("land_use"))// && !featureRaw.includes("prob_"))
+  if (!featureRaw.includes("land_use"))
     feature = feature.replace(/_(\d+)/g, "_*");
 
-  if(dataSet === null || feature === null) return (
-  <SGridPlotCard rowColSpan={[3,4]} cardProps={CardPropsClass(featureRaw+"Linechart",name,"","")}> <LoadingSpinner/></SGridPlotCard>);
-  
-  const dataURL = apiRoutes.fetchDbData({
-    relationName: dataSet || "",
-    feature: feature,
-    filterBy: 'iso_a3',
-    filterValue: a3
+  const dataURL = dataSet && feature
+    ? apiRoutes.fetchDbData({
+        relationName: dataSet,
+        feature,
+        filterBy: 'iso_a3',
+        filterValue: a3,
+        limit: c.selectedGridcellID === -1 ? 1 : undefined,
+      })
+    : "";
+  const probDomain = useMemo<[number, number] | undefined>(
+    () => (featureRaw.startsWith("prob_") ? [0, 100] : undefined),
+    [featureRaw],
+  );
+  const linechartProps = useSpatialFeatureLinechartProps({
+    chartName: `${feature}Linechart`,
+    dataURL,
+    featureRaw,
+    locale,
+    yDomain: probDomain,
   });
-  //let dataURL = apiRoutes.fetchDbData({ relationName: dataSet, feature: feature });
-  const urlParams = new URLSearchParams(dataURL.split('?')[1]);
-  const paramsDict: { [key: string]: string } = {};
-  urlParams.forEach((value, key) => {
-    paramsDict[key] = value;
-  });
-  let linechartProps = LinechartProps("Linechart", dataURL , "exampleVar");
 
-  linechartProps.chartName = feature+"Linechart";
-  linechartProps.dataURL = dataURL;
-  linechartProps.locale =  locale;
-  linechartProps.translations = t;
-  if (featureRaw.startsWith("prob_")) {
-    linechartProps.yDomain = [0, 100];
+  if (dataSet === null || feature === null) {
+    return <LoadingSpinner />;
   }
 
   return (
-    <>
-     {featureRaw.startsWith("prob_") ? (
-      <SGridPlotCard rowColSpan={[3, 4]} cardProps={CardPropsClass(featureRaw + "Linechart", name, "", "")} glow={true}>
-        <LinechartComponent chartProps={linechartProps} />
-      </SGridPlotCard>
-    ) : (
-      <SGridPlotCard rowColSpan={[3, 4]} cardProps={CardPropsClass(featureRaw + "Linechart", name, "", "")} glow={false}>
-        <LinechartComponent chartProps={linechartProps} />
-      </SGridPlotCard>
-    )}
-    </>
-  ); 
+    <div
+      id={featureRaw + "Linechart"}
+      aria-label={name}
+      className="size-full min-h-0 min-w-0"
+    >
+      <LinechartComponent chartProps={linechartProps} />
+    </div>
+  );
 }
 
 

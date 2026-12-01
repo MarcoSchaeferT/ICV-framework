@@ -63,7 +63,7 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               example: "Invalid or missing cellID"
   404:
@@ -73,7 +73,7 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               example: "No data found for cellID 200509"
   500:
@@ -83,6 +83,6 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               example: "SVG generation failed"

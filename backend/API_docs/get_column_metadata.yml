@@ -51,8 +51,8 @@ responses:
                 type: string
                 example: "Forecasted habitat suitability for August 2026"
               availability:
-                type: integer
-                example: 1
+                type: boolean
+                example: true
   400:
     description: Missing `relationName` or unsupported `lang`.
     content:
@@ -65,6 +65,15 @@ responses:
               example: "Missing required query param 'relationName'."
   500:
     description: Database query error.
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+  503:
+    description: Database unavailable while querying column metadata.
     content:
       application/json:
         schema:

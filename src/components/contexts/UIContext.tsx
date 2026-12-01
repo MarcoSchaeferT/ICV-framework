@@ -1,9 +1,6 @@
 
 import { layoutSizes, LayoutSizesT } from '@/app/const_store';
 import React, { createContext, useContext, useMemo, useState, useRef, useCallback } from 'react';
-import { transmissionData,TransmissionDataT } from '@messages/sidebarContent'
-import { useLocale, useTranslations } from "next-intl"
-import { MDXContentProvider } from '@messages/markdown/MDXContentProvider';
 
 
 const UIContext = createContext({} as UIContextI);
@@ -42,10 +39,6 @@ export interface UIContextI {
     isSidebarOpen: boolean;
     /** Opens or closes the disease sidebar. */
     setIsSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
-    /** Localized MDX node currently rendered by the documentation page. */
-    curDocsMDXContent: React.ReactNode;
-    /** Replaces the active localized documentation node. */
-    setCurMDXContent: React.Dispatch<React.SetStateAction<React.ReactNode>>;
     /** Whether Swapy drag handles and card rearrangement are enabled. */
     isSwapy: boolean;
     /** Enables or disables card rearrangement. */
@@ -70,6 +63,10 @@ export interface UIContextI {
     showCov: boolean;
     /** Updates covariance-content visibility. */
     setShowCov: React.Dispatch<React.SetStateAction<boolean>>;
+    /** Whether MolVis mode routes and navigation links should be shown. */
+    showMolVis: boolean;
+    /** Updates MolVis visibility. */
+    setShowMolVis: React.Dispatch<React.SetStateAction<boolean>>;
     /** Whether legal-text UI should be rendered. */
     showLegalTexts: boolean;
     /** Updates legal-text visibility. */
@@ -78,6 +75,14 @@ export interface UIContextI {
     showLayoutTemplates: boolean;
     /** Updates layout templates visibility. */
     setShowLayoutTemplates: React.Dispatch<React.SetStateAction<boolean>>;
+    /** Whether Plausible web analytics should be loaded. */
+    isAnalytics: boolean;
+    /** Updates Plausible web analytics state. */
+    setIsAnalytics: React.Dispatch<React.SetStateAction<boolean>>;
+    /** Validated runtime Plausible script URL, or `null` when disabled or invalid. */
+    plausibleScriptUrl: string | null;
+    /** Updates the runtime Plausible script URL. */
+    setPlausibleScriptUrl: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
 /**
@@ -102,7 +107,7 @@ export interface SidebarSelectionI {
 }
 
 /**
- * Provides shell-level UI state and localized default documentation to the application tree.
+ * Provides shell-level UI state to the application tree.
  *
  * @param props - React children rendered inside the UI context.
  * @returns The UI context provider wrapping its children.
@@ -113,9 +118,6 @@ export interface SidebarSelectionI {
  */
 function UIContextProvider({ children }: { children: React.ReactNode }) {
 
-    const locale = useLocale();
-    const MDXContent = MDXContentProvider[locale as string].FullDocu.fullDocu;
-
     const [sidebarSelection, setSidebarSelection] = useState<SidebarSelectionI>({
         transmissionPath: '',
         disease: '',
@@ -123,7 +125,6 @@ function UIContextProvider({ children }: { children: React.ReactNode }) {
     })
     const [layoutDims, setLayoutDims] = useState<LayoutSizesT>(layoutSizes)
     const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-    const [curDocsMDXContent, setCurMDXContent] = useState<React.ReactNode>(<MDXContent />);
     const [isSwapy, setIsSwapy] = useState<boolean>(false)
     const curDocsNameRef = useRef<string>(' General ');
     const setCurDocsName = useCallback((name: string) => {
@@ -134,8 +135,11 @@ function UIContextProvider({ children }: { children: React.ReactNode }) {
     const [demoMode, setDemoMode] = useState<boolean>(false);
     const [configReady, setConfigReady] = useState<boolean>(false);
     const [showCov, setShowCov] = useState<boolean>(false);
+    const [showMolVis, setShowMolVis] = useState<boolean>(false);
     const [showLegalTexts, setShowLegalTexts] = useState<boolean>(false);
     const [showLayoutTemplates, setShowLayoutTemplates] = useState<boolean>(false);
+    const [isAnalytics, setIsAnalytics] = useState<boolean>(false);
+    const [plausibleScriptUrl, setPlausibleScriptUrl] = useState<string | null>(null);
 
     React.useEffect(() => {
         let active = true;
@@ -148,8 +152,13 @@ function UIContextProvider({ children }: { children: React.ReactNode }) {
                 if (!active) return;
                 setDemoMode(data.demoMode);
                 setShowCov(data.showCov);
+                setShowMolVis(Boolean(data.showMolVis));
                 setShowLegalTexts(data.showLegalTexts);
                 setShowLayoutTemplates(data.showLayoutTemplates);
+                setIsAnalytics(Boolean(data.isAnalytics));
+                setPlausibleScriptUrl(
+                    typeof data.plausibleScriptUrl === 'string' ? data.plausibleScriptUrl : null
+                );
                 setConfigReady(true);
             })
             .catch(err => console.error('Failed to fetch app config:', err));
@@ -162,7 +171,6 @@ function UIContextProvider({ children }: { children: React.ReactNode }) {
         sidebarSelection, setSidebarSelection,
         layoutDims, setLayoutDims,
         isSidebarOpen, setIsSidebarOpen,
-        curDocsMDXContent, setCurMDXContent,
         isSwapy, setIsSwapy,
         curDocsNameRef,
         setCurDocsName,
@@ -171,21 +179,26 @@ function UIContextProvider({ children }: { children: React.ReactNode }) {
         demoMode, setDemoMode,
         configReady,
         showCov, setShowCov,
+        showMolVis, setShowMolVis,
         showLegalTexts, setShowLegalTexts,
         showLayoutTemplates, setShowLayoutTemplates,
+        isAnalytics, setIsAnalytics,
+        plausibleScriptUrl, setPlausibleScriptUrl,
     }), [
         sidebarSelection,
         layoutDims,
         isSidebarOpen,
-        curDocsMDXContent,
         setCurDocsName,
         isSwapy,
         isDemoModeDialogOpen,
         demoMode,
         configReady,
         showCov,
+        showMolVis,
         showLegalTexts,
         showLayoutTemplates,
+        isAnalytics,
+        plausibleScriptUrl,
     ])
 
     return (

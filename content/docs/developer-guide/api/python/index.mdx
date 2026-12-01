@@ -16,6 +16,7 @@ Generated automatically from the Python AST, Google-style docstrings, and Flasgg
 - [CSV Upload & Ingestion](./upload-pipeline) — Streaming CSV header/row parsing, SQL type inference, transactional table replacement, and PostgreSQL COPY.
 - [Spatial Processing & Uncertainty](./processing-analytics) — Spatial point-to-country assignment, ENSO suitability panels, and UQ calibration/SVG rendering.
 - [Column Metadata & Administration](./metadata-admin) — Localized per-column metadata management, relation administration, and single-cell updates.
+- [PDB Structure Ingestion & Serving](./pdb-structures) — Multipart PDB/ZIP upload, 1D chain sequence parsing, PostgreSQL TOAST persistence, and structure serving.
 
 ## Flask OpenAPI Endpoints
 
@@ -26,7 +27,6 @@ Generated automatically from the Python AST, Google-style docstrings, and Flasgg
 | `GET` | `/api/uploadStatus` | [`getUploadStatus`](./core#getuploadstatus) | Get upload status (progress + error) |
 | `GET` | `/api/getMapData` | [`getMap`](./core#getmap) | Get map GeoJSON data by name |
 | `GET` | `/api/get_datasets_metaData` | [`getDatasetsMetadata`](./core#getdatasetsmetadata) | Get datasets metadata |
-| `GET` | `/api/get_image` | [`get_image`](./core#get_image) | Get image file |
 | `GET` | `/api/get_cell_chart_data` | [`get_cell_chart_data`](./core#get_cell_chart_data) | Get cell-level JSON data for interactive ENSO or uncertainty charts |
 | `GET` | `/api/get_uncertainty_svg` | [`get_uncertainty_svg`](./core#get_uncertainty_svg) | Render cell-level uncertainty or ENSO suitability SVG |
 | `GET` | `/health` | [`health`](./core#health) | Liveness health check |
@@ -43,6 +43,11 @@ Generated automatically from the Python AST, Google-style docstrings, and Flasgg
 | `GET` | `/api/manageDB` | [`list_relations`](./metadata-admin#list_relations) | List user-managed database relations |
 | `DELETE` | `/api/manageDB` | [`delete_relation`](./metadata-admin#delete_relation) | Delete a user-managed database relation |
 | `POST` | `/api/setEntryToTable` | [`setEntryToTable`](./metadata-admin#setentrytotable) | Insert a new entry into a database table |
+| `POST` | `/api/pdb/upload` | [`upload_pdb_files`](./pdb-structures#upload_pdb_files) | Upload PDB structure files or flat ZIP archives to PostgreSQL |
+| `POST` | `/api/pdb/score-matrices/upload` | [`upload_pdb_score_matrices`](./pdb-structures#upload_pdb_score_matrices) | Upload CSV score matrices for stored PDB structures |
+| `GET` | `/api/pdb` | [`list_pdb_structures`](./pdb-structures#list_pdb_structures) | List stored PDB structure metadata |
+| `GET` | `/api/pdb/<string:identifier>` | [`get_pdb_structure`](./pdb-structures#get_pdb_structure) | Retrieve raw PDB structure text by filename or structure name |
+| `GET` | `/api/pdb/<string:identifier>/score-matrix` | [`get_pdb_score_matrix`](./pdb-structures#get_pdb_score_matrix) | Retrieve stored score matrix CSV for a PDB structure |
 
 <ShowCovGuard>
 

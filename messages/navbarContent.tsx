@@ -1,30 +1,32 @@
 import {
-  MultiplePages,
-  PageSearch,
-  ColorWheel,
-  TestTube,
-  Database,
-  TableRows,
-  ConstrainedSurface,
-  Drone,
-  HomeSimpleDoor,
-  InfoCircle,
-  MediaImage,
-  MediaImagePlus,
-  Arc3d,
-  Gym,
-  UploadSquare,
-  ReportColumns,
-  StatsReport,
-  DocStar,
-  Iconoir,
-  GoogleDocs,
-  DesignNibSolid,
-  OpenBook,
+    MultiplePages,
+    PageSearch,
+    ColorWheel,
+    TestTube,
+    Database,
+    TableRows,
+    ConstrainedSurface,
+    Drone,
+    HomeSimpleDoor,
+    InfoCircle,
+    MediaImage,
+    MediaImagePlus,
+    Arc3d,
+    Gym,
+    UploadSquare,
+    ReportColumns,
+    StatsReport,
+    DocStar,
+    Iconoir,
+    GoogleDocs,
+    DesignNibSolid,
+    OpenBook,
+    CurveArray,
 
 } from "iconoir-react";
 
-import  {VirusIcon,
+import {
+    VirusIcon,
     LineDataThresholdingIconn,
     MosquitoIcon,
     CubesIcon,
@@ -32,7 +34,7 @@ import  {VirusIcon,
     GreekTemple,
     DocumentTestIcon,
     DocumentIcon
-} from  "./reactIcons"
+} from "./reactIcons"
 
 
 /**
@@ -45,16 +47,17 @@ import  {VirusIcon,
  * ```
  */
 export const Group = {
-  dengue: "dengue",
-  covid: "covid",
-  all: "all"
+    mosquito: "mosquito",
+    covid: "covid",
+    molVis: "molVis",
+    all: "all"
 }
 
 /**
  * One localized navigation destination.
  *
- * @remarks The `group` value controls disease-specific visibility; `all`
- * denotes a destination shared across disease groups.
+ * @remarks The `group` value controls disease-specific visibility (single group
+ * or list of groups); `all` denotes a destination shared across disease groups.
  *
  * @example
  * ```ts
@@ -63,22 +66,32 @@ export const Group = {
  *   icon: null,
  *   title: "Prediction View",
  *   href: "/PredictionView",
- *   group: Group.dengue,
+ *   group: Group.mosquito,
  * };
  * ```
  */
 export type LINK = {
-  /** React icon component, or `null` for a text-only entry. */
-  icon: React.ElementType | null;
-  /** Label shown in the selected locale. */
-  title: string;
-  /** Internal route or absolute external destination. */
-  href: string;
-  /** Optional disease-group visibility filter. */
-  group?: string;
-  /** Optional top-navigation menu shown instead of a direct link. */
-  menu?: "help";
+    /** React icon component, or `null` for a text-only entry. */
+    icon: React.ElementType | null;
+    /** Label shown in the selected locale. */
+    title: string;
+    /** Internal route or absolute external destination. */
+    href: string;
+    /** Optional disease-group visibility filter (single group or list of groups). */
+    group?: string | string[];
+    /** Optional top-navigation menu shown instead of a direct link. */
+    menu?: "help";
 };
+
+/** Checks whether a navigation link matches the active disease group. */
+export function matchesNavGroup(linkGroup: LINK["group"], selectedGroup?: string): boolean {
+    const activeGroup = selectedGroup || Group.all;
+    if (!linkGroup) return true;
+    if (Array.isArray(linkGroup)) {
+        return linkGroup.includes(activeGroup) || linkGroup.includes(Group.all);
+    }
+    return linkGroup === activeGroup || linkGroup === Group.all;
+}
 
 /**
  * Navigation entries grouped by locale identifier.
@@ -91,12 +104,12 @@ export type LINK = {
  * ```
  */
 export type LINKS = {
-  /** Locale key such as `en` or `de`. */
-  [key: string]: LINK[];
+    /** Locale key such as `en` or `de`. */
+    [key: string]: LINK[];
 };
 
 /** Localized primary navigation, including disease-filtered application routes. */
-const nav_LINKS_top: LINKS = { 
+const nav_LINKS_top: LINKS = {
     "en": [
         /* {
             icon: null,
@@ -108,6 +121,12 @@ const nav_LINKS_top: LINKS = {
             title: "Test",
             href: "/testPage",
         },*/
+        {
+            icon: CurveArray,
+            title: "MoVis",
+            href: "/molVis",
+            group: Group.molVis
+        },
         {
             icon: ReportColumns,
             title: "Dashboard Germany",
@@ -124,36 +143,42 @@ const nav_LINKS_top: LINKS = {
             icon: InfoIcon,
             title: "Prediction View",
             href: "/PredictionView",
-            group: Group.dengue
+            group: Group.mosquito
         },
         {
             icon: CubesIcon,
             title: "Training Data View",
             href: "/TrainingDataView",
-            group: Group.dengue
+            group: Group.mosquito
         },
-       /* {
-            icon: StatsReport,
-            title: "Trend Board",
-            href: "/trendBoard",
-        },*/
+        /* {
+             icon: StatsReport,
+             title: "Trend Board",
+             href: "/trendBoard",
+         },*/
         {
             icon: UploadSquare,
             title: "Upload",
             href: "/upload",
-            group: Group.all
+            group: [Group.mosquito, Group.covid]
+        },
+        {
+            icon: UploadSquare,
+            title: "Upload PDB",
+            href: "/molVis/uploadPDB",
+            group: Group.molVis
         },
         {
             icon: DocumentIcon,
             title: "Vector Information",
             href: "/VectorInformation",
-            group: Group.dengue
+            group: Group.mosquito
         },
         {
             icon: DocumentTestIcon,
             title: "Publications",
             href: "/publications",
-            group: Group.all
+            group: [Group.mosquito, Group.covid]
         },
         {
             icon: GoogleDocs,
@@ -168,8 +193,14 @@ const nav_LINKS_top: LINKS = {
             href: "/about",
             group: Group.all
         },
-        ],
-        "de": [
+        {
+            icon: CurveArray,
+            title: "MolVis Mode",
+            href: "/molVis",
+            group: Group.all
+        },
+    ],
+    "de": [
         /* {
             icon: null,
             title: "Start",
@@ -180,7 +211,13 @@ const nav_LINKS_top: LINKS = {
             title: "Test",
             href: "/testPage",
         },*/
-       {
+        {
+            icon: CurveArray,
+            title: "MoVis",
+            href: "/molVis",
+            group: Group.molVis
+        },
+        {
             icon: ReportColumns,
             title: "Dashboard Deutschland",
             href: "/covidDashboard",
@@ -196,36 +233,42 @@ const nav_LINKS_top: LINKS = {
             icon: InfoIcon,
             title: "Vorhersage Ansicht",
             href: "/PredictionView",
-            group: Group.dengue
+            group: Group.mosquito
         },
         {
             icon: CubesIcon,
             title: "Trainingsdaten Ansicht",
             href: "/TrainingDataView",
-            group: Group.dengue
+            group: Group.mosquito
         },
-       /* {
-            icon: StatsReport,
-            title: "Trend Board",
-            href: "/trendBoard",
-        },*/
+        /* {
+             icon: StatsReport,
+             title: "Trend Board",
+             href: "/trendBoard",
+         },*/
         {
             icon: UploadSquare,
             title: "Upload",
             href: "/upload",
-            group: Group.all
+            group: [Group.mosquito, Group.covid]
+        },
+        {
+            icon: UploadSquare,
+            title: "PDB Upload",
+            href: "/molVis/uploadPDB",
+            group: Group.molVis
         },
         {
             icon: DocumentIcon,
             title: "Vektor Informationen",
             href: "/VectorInformation",
-            group: Group.dengue
+            group: Group.mosquito
         },
-         {
+        {
             icon: DocumentTestIcon,
             title: "Publikationen",
             href: "/publications",
-            group: Group.all
+            group: [Group.mosquito, Group.covid]
         },
         {
             icon: GoogleDocs,
@@ -234,12 +277,13 @@ const nav_LINKS_top: LINKS = {
             group: Group.all,
             menu: "help"
         },
-         {
+        {
             icon: InfoCircle,
             title: "Über",
             href: "/about",
             group: Group.all
         },
+
     ],
 };
 
@@ -249,13 +293,20 @@ const nav_LINKS_top: LINKS = {
  *
  * @remarks This registry contains links to development tools and documentation.
  */
-const nav_LINKS_left: LINKS = { 
+const nav_LINKS_left: LINKS = {
     "en": [
-       /* {
-            icon: PageSearch,
-            title: "shdcn/ui-Docs",
-            href: "https://ui.shadcn.com/docs/components/accordion",
-        },*/
+        /* {
+             icon: PageSearch,
+             title: "shdcn/ui-Docs",
+             href: "https://ui.shadcn.com/docs/components/accordion",
+         },*/
+
+        {
+            icon: CurveArray,
+            title: "MolVis Mode",
+            href: "/molVis",
+            group: Group.all
+        },
         {
             icon: ColorWheel,
             title: "Theme Colors",
@@ -330,6 +381,12 @@ const nav_LINKS_left: LINKS = {
             title: "shdcn/ui-Docs",
             href: "https://ui.shadcn.com/docs/components/accordion",
         },*/
+        {
+            icon: CurveArray,
+            title: "MolVis Mode",
+            href: "/molVis",
+            group: Group.all
+        },
         {
             icon: ColorWheel,
             title: "Theme Colors",

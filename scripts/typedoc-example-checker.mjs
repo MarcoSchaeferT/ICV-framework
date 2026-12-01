@@ -132,7 +132,7 @@ function extractCodeBlocks(content) {
       : '';
 
   const blocks = [];
-  const fenceRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+  const fenceRegex = /```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g;
   let match;
 
   while ((match = fenceRegex.exec(fullText)) !== null) {

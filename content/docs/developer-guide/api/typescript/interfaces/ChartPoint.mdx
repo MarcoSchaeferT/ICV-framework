@@ -1,0 +1,57 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: ChartPoint
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Recharts-ready point derived from one database row or external series item.
+
+## Remarks
+
+`rowIndex` retains the source-row position for linked tooltip and
+selection behavior after invalid values are omitted or points are sorted.
+
+## Example
+
+```ts
+const berlinObservation: ChartPoint = {
+  x: "Berlin",
+  y: 18,
+  rowIndex: 0,
+};
+```
+
+## Properties
+
+### x
+
+> **x**: `string` \| `number`
+
+Horizontal category, date, or numeric value.
+
+***
+
+### y
+
+> **y**: `number`
+
+Vertical numeric measure.
+
+***
+
+### rowIndex
+
+> **rowIndex**: `number`
+
+Original database-row index retained for linked interaction.
+
+***
+
+### raw?
+
+> `optional` **raw?**: `Record`\<`string`, `unknown`\>
+
+Optional raw source record attached for domain click handlers.

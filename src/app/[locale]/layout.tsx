@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import { ReactNode } from "react";
 import { Inter } from "next/font/google";
-import Script from "next/script";
 import "../globals.css";
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages, setRequestLocale } from 'next-intl/server';
 import DynamicUI from '@/components/layout/DynamicUI';
 import DocumentationThemeProvider from '@/components/layout/DocumentationThemeProvider';
-import NavbarLeft from '@/components/layout/NavbarLeft';
 import { layoutSizes } from "@/app/const_store";
 import CopyrightFooter from '@/components/layout/small_UI_elements/copyrightFooter';
 import PageTracker from '@/components/PageTracker';
@@ -84,23 +82,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
         <DocumentationThemeProvider>
           <PageTracker />
           <NextIntlClientProvider messages={messages}>
-            {/* Privacy-friendly analytics by Plausible */}
-            <Script
-              async
-              src="http://168.119.228.102:8100/js/pa-DxWdE_NG8dlxCFnKaGt1J.js"
-              strategy="afterInteractive"
-            />
-            <Script id="plausible-init" strategy="afterInteractive">
-              {`
-              window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
-              plausible.init();
-            `}
-            </Script>
-            {/* Wrap all pages in the layout with the dynamicUI (navbars etc.)
-            ToDo: get rid of wrapping everything into a client component "DynamicUI"
-            Problem: all is now CSR and no SSR is possible
-            Goal: allow SSR for "children"
-           */}
+            {/* DynamicUI owns the interactive shell. Server Components passed as children stay server-rendered. */}
             <DynamicUI layoutSizes={layoutSizes}>
               <main>
                 {children}

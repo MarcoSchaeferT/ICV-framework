@@ -10,6 +10,7 @@ const withNextIntl = createNextIntlPlugin();
  */
 const nextConfig = {
   output: "standalone",
+  transpilePackages: ["molstar"],
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   experimental: {
     // Increase the default 10MB middleware/proxy limit
@@ -20,24 +21,34 @@ const nextConfig = {
   compiler: {
     styledComponents: true,
   },
-  webpack: (cfg, options) => {
-    cfg.module.rules.push({
-      test: /\.glsl$/,
-      type: 'asset/source',
-    });
-    return cfg;
-  },
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      ],
+    },
+  ],
   /* proxy requests to flask server */
   rewrites: async () => {
     const backendUrl =
       process.env.IS_DOCKER === "true"
         ? "http://icv-backend:5222"
         : "http://localhost:5222";
-    return [
+    const apiRewrites = [
       {
         source: "/api/:path*",
         destination: `${backendUrl}/api/:path*`,
       },
+    ];
+    if (process.env.DEMO_MODE?.trim().toLowerCase() === "true") {
+      return apiRewrites;
+    }
+    return [
+      ...apiRewrites,
       {
         source: "/api-docs",
         destination: `${backendUrl}/apidocs/`,
@@ -63,14 +74,6 @@ const nextConfig = {
         destination: `${backendUrl}/apispec_1.json`,
       },
     ];
-  },
-  turbopack: {
-    rules: {
-      '*.glsl': {
-        loaders: ['raw-loader'],
-        as: '*.js',
-      },
-    },
   },
 };
 

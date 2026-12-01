@@ -1,0 +1,233 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: StandardCartesianChartProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Props accepted by [StandardCartesianChart](../functions/StandardCartesianChart).
+
+## Extends
+
+- [`LineChartBaseProps`](LineChartBaseProps)
+- [`StandardOnlyChartProps`](StandardOnlyChartProps)
+
+## Properties
+
+### chartName
+
+> **chartName**: `string`
+
+Stable chart/container identifier.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`chartName`](LineChartBaseProps#chartname)
+
+***
+
+### xLabel?
+
+> `optional` **xLabel?**: `string`
+
+Optional custom X-axis label.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`xLabel`](LineChartBaseProps#xlabel)
+
+***
+
+### yLabel?
+
+> `optional` **yLabel?**: `string`
+
+Optional custom Y-axis label.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`yLabel`](LineChartBaseProps#ylabel)
+
+***
+
+### isLinked?
+
+> `optional` **isLinked?**: `boolean`
+
+Enables cross-view selection highlights and click/hover callbacks.
+
+#### Default Value
+
+```ts
+true
+```
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`isLinked`](LineChartBaseProps#islinked)
+
+***
+
+### selectedXval?
+
+> `optional` **selectedXval?**: `string` \| `number` \| [`xValSelection`](xValSelection)
+
+Externally controlled X value (or `{ x, label }` marker) to highlight.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`selectedXval`](LineChartBaseProps#selectedxval)
+
+***
+
+### onClickEvent?
+
+> `optional` **onClickEvent?**: (`point`) => `void`
+
+External click handler invoked with the clicked point.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint)
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`onClickEvent`](LineChartBaseProps#onclickevent)
+
+***
+
+### onHoverEvent?
+
+> `optional` **onHoverEvent?**: (`point`) => `void`
+
+External hover handler invoked with the hovered point or `null` on pointer leave.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint) \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`onHoverEvent`](LineChartBaseProps#onhoverevent)
+
+***
+
+### yDomain?
+
+> `optional` **yDomain?**: \[`number`, `number`\]
+
+Optional fixed numeric `[min, max]` extent for the Y axis.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`yDomain`](LineChartBaseProps#ydomain)
+
+***
+
+### xTickFormatter?
+
+> `optional` **xTickFormatter?**: (`value`) => `string`
+
+Optional X-axis tick label formatter (e.g. abbreviated state names).
+
+#### Parameters
+
+##### value
+
+`string` \| `number`
+
+#### Returns
+
+`string`
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`xTickFormatter`](LineChartBaseProps#xtickformatter)
+
+***
+
+### data?
+
+> `optional` **data?**: [`ChartPoint`](ChartPoint)[]
+
+Externally prepared chart points.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`data`](StandardOnlyChartProps#data)
+
+***
+
+### isDummyMode?
+
+> `optional` **isDummyMode?**: `boolean`
+
+Renders built-in demonstration records.
+
+#### Default Value
+
+```ts
+false
+```
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isDummyMode`](StandardOnlyChartProps#isdummymode)
+
+***
+
+### isLoading?
+
+> `optional` **isLoading?**: `boolean`
+
+Direct data-loading state forwarded from external fetch wrappers inside `interaction.tsx`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isLoading`](StandardOnlyChartProps#isloading)
+
+***
+
+### errorMessage?
+
+> `optional` **errorMessage?**: `string`
+
+Error from an external data or metadata request.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`errorMessage`](StandardOnlyChartProps#errormessage)
+
+***
+
+### featureDescription?
+
+> `optional` **featureDescription?**: `string`
+
+Optional metric description displayed in tooltips when using external `data`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`featureDescription`](StandardOnlyChartProps#featuredescription)
+
+***
+
+### kind
+
+> **kind**: [`ChartKind`](../type-aliases/ChartKind)
+
+Selects the Recharts renderer (`"line"`, `"bar"`, or `"pie"`).

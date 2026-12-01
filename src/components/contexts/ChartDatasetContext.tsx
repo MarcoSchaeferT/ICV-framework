@@ -106,6 +106,14 @@ export function ChartDatasetProvider({ children }: { children: React.ReactNode }
 }
 
 /**
+ * Reads the shared dataset and row limit when rendered inside {@link ChartDatasetProvider},
+ * returning `undefined` instead of throwing when used standalone.
+ */
+export function useOptionalChartDataset() {
+  return useContext(ChartDatasetContext);
+}
+
+/**
  * Reads the shared dataset and row limit for a generic chart layout.
  *
  * @returns The current selection, available relations, loading/error state, and setters.

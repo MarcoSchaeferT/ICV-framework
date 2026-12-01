@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from backend.schemas import BaseSchema, RelationName
 from backend.routes.setFilesToDB.db_utils import query_raw, execute_raw, db_error_response
 from backend.cache import response_cache
+from backend.upload_staging import is_upload_staging_relation
 from psycopg import sql
 
 # Blueprint configuration
@@ -30,6 +31,9 @@ class DeleteRelationParams(BaseSchema):
         ```python
         params = DeleteRelationParams(relationName="old_dataset")
         ```
+
+    Attributes:
+        relationName: PostgreSQL relation name selected for this operation.
     """
     relationName: RelationName
 
@@ -37,10 +41,11 @@ class DeleteRelationParams(BaseSchema):
 @swag_from(f"{SWAGGER_YAML_PATH}/manage_db_list.yml")
 @route_manageDB.route("", methods=["GET"])
 async def list_relations() -> Response:
-    """List unprotected public tables with approximate row counts.
+    """List user-managed public tables with approximate row counts.
 
     The route includes regular and partitioned tables. When PostgreSQL's
     estimate is zero, it tries ``COUNT(*)`` and uses zero if that query fails.
+    Private upload staging relations are omitted.
     """
     query = """
         SELECT
@@ -61,6 +66,7 @@ async def list_relations() -> Response:
     result = [
         r for r in relations
         if r["table_name"] not in PROTECTED_TABLES
+        and not is_upload_staging_relation(r["table_name"])
     ]
 
     # For tables where pg_class statistics are stale (row_count == 0 but may
@@ -87,8 +93,9 @@ async def delete_relation() -> Response:
     """Drop an unprotected relation and its dependent objects with CASCADE.
 
     The route then removes localized column metadata and invalidates cached
-    relation data. Missing ``relationName`` returns 400; protected names
-    return 403. The ``DROP TABLE IF EXISTS`` statement accepts an absent table.
+    relation data. Missing ``relationName`` returns 400; protected names and
+    private upload staging relations return 403. The ``DROP TABLE IF EXISTS``
+    statement accepts an absent table.
     """
     raw_relation_name: str | None = request.args.get("relationName")
 
@@ -102,7 +109,7 @@ async def delete_relation() -> Response:
 
     relation_name = params.relationName
 
-    if relation_name in PROTECTED_TABLES:
+    if relation_name in PROTECTED_TABLES or is_upload_staging_relation(relation_name):
         return jsonify({"error": f"Table '{relation_name}' is protected and cannot be deleted."}), 403
 
     # Use sql.Identifier for safe drop table command

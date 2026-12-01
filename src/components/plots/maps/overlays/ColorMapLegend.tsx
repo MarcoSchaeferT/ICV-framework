@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
-import { availableColorMaps } from '../constants';
+import { availableColorMaps } from '../../colorMaps';
 import { metaDataT, alignFeature_to_Metadata } from '@/components/plots/MetaDataHandler';
 import { getGoodReadableRange } from '../helpers';
 
@@ -19,7 +19,7 @@ import { getGoodReadableRange } from '../helpers';
  *   maxVal: 1,
  *   selectedFeature: "mean",
  *   metaData: {
- *     mean: { valuename: "mean", dimension: "probability", description: "Habitat suitability", availability: "2024" },
+ *     mean: { valuename: "mean", dimension: "probability", description: "Habitat suitability", availability: true },
  *   },
  *   layerOpacity: 0.85,
  *   locale: "en",
@@ -76,7 +76,7 @@ export interface ColorMapLegendProps {
  * import { ColorMapLegend } from "@/framework";
  *
  * const metaData = {
- *   mean: { valuename: "mean", dimension: "probability", description: "Habitat suitability", availability: "2024" },
+ *   mean: { valuename: "mean", dimension: "probability", description: "Habitat suitability", availability: true },
  * };
  *
  * <ColorMapLegend

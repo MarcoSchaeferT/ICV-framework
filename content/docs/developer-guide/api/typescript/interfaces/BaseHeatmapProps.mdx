@@ -1,0 +1,156 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: BaseHeatmapProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Shared base props extended by both `StandardHeatmapProps` and `GenericHeatmapProps`.
+
+## Extended by
+
+- [`StandardHeatmapProps`](StandardHeatmapProps)
+- [`GenericHeatmapProps`](GenericHeatmapProps)
+
+## Properties
+
+### chartName
+
+> **chartName**: `string`
+
+Stable chart/container identifier.
+
+***
+
+### xLabel?
+
+> `optional` **xLabel?**: `string`
+
+Optional display label for the X axis.
+
+***
+
+### yLabel?
+
+> `optional` **yLabel?**: `string`
+
+Optional display label for the Y axis.
+
+***
+
+### valueLabel?
+
+> `optional` **valueLabel?**: `string`
+
+Optional display label for the color-scale legend and tooltip metric.
+
+***
+
+### isLinked?
+
+> `optional` **isLinked?**: `boolean`
+
+Controls whether the heatmap participates in cross-view linking
+(`selectedCell` sync and `onClickEvent`/`onHoverEvent` callbacks).
+
+#### Default Value
+
+```ts
+true
+```
+
+***
+
+### colorScheme?
+
+> `optional` **colorScheme?**: `"interpolateInferno"` \| `"interpolateBlues"` \| `"interpolateCividis"` \| `"interpolateGreens"` \| `"interpolateMagma"` \| `"interpolateRdBu"` \| `"interpolateTurbo"` \| `"interpolateViridis"` \| `"interpolateYlOrRd"` \| `"interpolateBrBG"` \| `"interpolateBuGn"` \| `"interpolateBuPu"` \| `"interpolateCool"` \| `"interpolateCubehelixDefault"` \| `"interpolateGnBu"` \| `"interpolateGreys"` \| `"interpolateOrRd"` \| `"interpolateOranges"` \| `"interpolatePRGn"` \| `"interpolatePiYG"` \| `"interpolatePlasma"` \| `"interpolatePuBu"` \| `"interpolatePuBuGn"` \| `"interpolatePuOr"` \| `"interpolatePuRd"` \| `"interpolatePurples"` \| `"interpolateRainbow"` \| `"interpolateRdGy"` \| `"interpolateRdPu"` \| `"interpolateRdYlBu"` \| `"interpolateRdYlGn"` \| `"interpolateReds"` \| `"interpolateSinebow"` \| `"interpolateSpectral"` \| `"interpolateWarm"` \| `"interpolateYlGn"` \| `"interpolateYlGnBu"` \| `"interpolateYlOrBr"`
+
+Sequential or diverging D3 color scheme.
+
+#### Default Value
+
+```ts
+"interpolateMagma"
+```
+
+***
+
+### valueDomain?
+
+> `optional` **valueDomain?**: \[`number`, `number`\]
+
+Optional fixed `[min, max]` domain for the color scale.
+
+***
+
+### showColorLegend?
+
+> `optional` **showColorLegend?**: `boolean`
+
+Renders the horizontal D3 gradient legend above the matrix.
+
+#### Default Value
+
+```ts
+true
+```
+
+***
+
+### cellPadding?
+
+> `optional` **cellPadding?**: `number`
+
+Band-scale inner padding between cells (`0..0.4`).
+
+#### Default Value
+
+```ts
+0.08
+```
+
+***
+
+### selectedCell?
+
+> `optional` **selectedCell?**: \{ `x`: `string` \| `number`; `y`: `string` \| `number`; \} \| `null`
+
+Optional controlled selected cell coordinates (`{ x, y }`, active when `isLinked` is `true`).
+
+***
+
+### onClickEvent?
+
+> `optional` **onClickEvent?**: (`cell`) => `void`
+
+External click handler invoked with the selected cell or `null` when deselected.
+
+#### Parameters
+
+##### cell
+
+[`HeatmapDatum`](HeatmapDatum) \| `null`
+
+#### Returns
+
+`void`
+
+***
+
+### onHoverEvent?
+
+> `optional` **onHoverEvent?**: (`cell`) => `void`
+
+External hover handler invoked with the hovered cell or `null` on pointer leave.
+
+#### Parameters
+
+##### cell
+
+[`HeatmapDatum`](HeatmapDatum) \| `null`
+
+#### Returns
+
+`void`

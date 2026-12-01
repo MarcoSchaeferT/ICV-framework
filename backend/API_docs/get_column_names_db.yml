@@ -52,3 +52,12 @@ responses:
             error:
               type: string
               example: "Table 'missing_table' does not exist in the database."
+  503:
+    description: Database unavailable while inspecting relation columns.
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string

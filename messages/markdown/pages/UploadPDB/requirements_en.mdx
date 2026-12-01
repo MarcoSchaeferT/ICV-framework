@@ -1,0 +1,33 @@
+# PDB Upload: File Requirements
+
+## Supported format
+
+- Upload UTF-8 or ASCII encoded Protein Data Bank files with the `.pdb` or `.ent` extension.
+- **Batch upload via `.zip`**: You can also upload a `.zip` archive containing multiple `.pdb` or `.ent` files stored directly at the top level of the archive (without subfolders). All PDB files inside the archive are extracted and imported into PostgreSQL automatically.
+- Each file is stored directly in PostgreSQL (`pdb_structures.pdb_content` as `TEXT`), where PostgreSQL TOAST transparently compresses larger coordinate blocks.
+- Keep filenames shorter than 120 characters. Individual uploads up to 1,000 MB are accepted.
+
+> [!NOTE]
+> Uploading a file whose `filename` already exists in `pdb_structures` updates the stored structure and refreshes its extracted metadata.
+
+## Automatically extracted metadata
+
+During ingestion, the backend parses each PDB file and stores the following fields alongside the coordinate text:
+
+- **Structure name**: Derived from the filename stem (for example `peptide_01` from `peptide_01.pdb`).
+- **Header & Title**: Extracted from `HEADER` and `TITLE` records when present.
+- **1D Amino-Acid Sequence**: Extracted per chain from `SEQRES` records, or reconstructed automatically from the first-model `ATOM` backbone residues when `SEQRES` is omitted.
+- **Chain, Residue & Atom Counts**: Total number of unique residues and coordinate records (`ATOM` / `HETATM`) in the first model (`MODEL 1`).
+
+## Example minimal peptide record
+
+```pdb
+HEADER    PEPTIDE                                 13-NOV-26   PEP1
+TITLE     EXAMPLE ANTIMICROBIAL PEPTIDE
+ATOM      1  N   GLY A   1       1.204   0.841   0.000  1.00 20.00           N
+ATOM      2  CA  GLY A   1       2.548   1.402   0.000  1.00 20.00           C
+ATOM      3  C   GLY A   1       3.621   0.320   0.000  1.00 20.00           C
+ATOM      4  O   GLY A   1       3.342  -0.875   0.000  1.00 20.00           O
+END
+```
+

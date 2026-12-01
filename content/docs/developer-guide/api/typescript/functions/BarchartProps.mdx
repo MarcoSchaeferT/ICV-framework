@@ -7,9 +7,9 @@ title: BarchartProps
 
 ***
 
-> **BarchartProps**(`chartName`, `dataURL?`, `locale?`, `translations?`, `isDummyMode?`, `dataMode?`, `rowLimit?`): [`BarchartProps`](../interfaces/BarchartProps)
+> **BarchartProps**(`chartName`, `isDummyMode?`, `isLinked?`, `data?`): [`BarchartProps`](../interfaces/BarchartProps)
 
-Creates a complete bar-chart configuration.
+Creates a standard bar-chart configuration object matching the framework's props-builder pattern.
 
 ## Parameters
 
@@ -19,44 +19,26 @@ Creates a complete bar-chart configuration.
 
 Stable chart/container identifier.
 
-### dataURL?
-
-`string` = `""`
-
-Encoded database API URL.
-
-### locale?
-
-`string` = `"en"`
-
-Locale for labels and number formatting.
-
-### translations?
-
-`any` = `{}`
-
-`next-intl` translator for the chart namespace.
-
 ### isDummyMode?
 
 `boolean` = `false`
 
-Uses bundled demonstration data.
+Renders built-in demonstration records when `true`.
 
-### dataMode?
+### isLinked?
 
-`"linked"` \| `"generic"` = `"linked"`
+`boolean` = `true`
 
-`linked` uses the Vis. Interface selection; `generic` uses the shared dataset chart.
+Enables cross-view selection highlights and interaction callbacks.
 
-### rowLimit?
+### data?
 
-`number` \| `null`
+[`ChartPoint`](../interfaces/ChartPoint)[]
 
-Optional maximum rows for generic mode.
+Optional externally prepared chart points.
 
 ## Returns
 
 [`BarchartProps`](../interfaces/BarchartProps)
 
-Configuration accepted by `BarchartComponent`.
+Standard bar-chart props object ready for [BarchartComponent](BarChart).

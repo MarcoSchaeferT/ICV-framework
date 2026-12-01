@@ -12,6 +12,7 @@ produces:
 parameters:
   - in: body
     name: command
+    description: JSON command selecting the RKI source, optional destination, and optional report date in YYYY-MM-DD format.
     required: true
     schema:
       type: object

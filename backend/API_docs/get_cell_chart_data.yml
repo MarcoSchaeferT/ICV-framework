@@ -18,21 +18,25 @@ parameters:
     required: true
     enum: [enso, uncertainty]
     description: Chart family to return.
+    example: enso
   - name: cellID
     in: query
     type: integer
     required: true
     description: Nonnegative database row ID of the selected grid cell.
+    example: 200509
   - name: dataset
     in: query
     type: string
     required: false
     description: For ENSO only; one of the two supported SEAS5 species relations. Defaults to albopictus.
+    example: seas5_forecast_albopictus_habitat_probability
   - name: locale
     in: query
     type: string
     required: false
     description: For ENSO labels only; de or en, default en.
+    example: en
 responses:
   200:
     description: |

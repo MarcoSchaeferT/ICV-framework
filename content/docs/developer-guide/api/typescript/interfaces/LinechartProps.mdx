@@ -7,31 +7,23 @@ title: LinechartProps
 
 ***
 
-Configuration contract for `LinechartComponent`.
-
-## Remarks
-
-The line chart visualizes temporal feature values for the active linked-view selection and reads localized metadata
-through the shared data-fetching pipeline.
+Configuration contract for [LinechartComponent](../functions/LineChart) (standard branch).
 
 ## Example
 
 ```tsx
-import { apiRoutes, type LinechartProps } from "@/framework";
+import { LineChart, LinechartProps } from "@/framework";
 
-// Replace the relation name with one available in your deployment.
-const props: LinechartProps = {
-  chartName: "albopictus-monthly-habitat",
-  dataURL: apiRoutes.fetchDbData({
-    relationName: "t_2024_monthly_albopictus_predictions",
-    feature: "mean",
-    filterBy: "cellID",
-    filterValue: "200509",
-  }),
-  locale: "en",
-  yDomain: [0, 1],
-};
+const lineConfig = LinechartProps("monthly-climate-trend");
+lineConfig.yDomain = [0, 100];
+
+<LineChart chartProps={lineConfig} />;
 ```
+
+## Extends
+
+- [`LineChartBaseProps`](LineChartBaseProps)
+- [`StandardOnlyChartProps`](StandardOnlyChartProps)
 
 ## Properties
 
@@ -41,49 +33,107 @@ const props: LinechartProps = {
 
 Stable chart/container identifier.
 
-***
+#### Inherited from
 
-### dataURL
-
-> **dataURL**: `string`
-
-URL produced by `apiRoutes.fetchDbData`.
+[`LineChartBaseProps`](LineChartBaseProps).[`chartName`](LineChartBaseProps#chartname)
 
 ***
 
-### locale?
+### xLabel?
 
-> `optional` **locale?**: `string`
+> `optional` **xLabel?**: `string`
 
-Locale used for value and metadata formatting.
+Optional custom X-axis label.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`xLabel`](LineChartBaseProps#xlabel)
+
+***
+
+### yLabel?
+
+> `optional` **yLabel?**: `string`
+
+Optional custom Y-axis label.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`yLabel`](LineChartBaseProps#ylabel)
+
+***
+
+### isLinked?
+
+> `optional` **isLinked?**: `boolean`
+
+Enables cross-view selection highlights and click/hover callbacks.
 
 #### Default Value
 
 ```ts
-"en"
+true
 ```
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`isLinked`](LineChartBaseProps#islinked)
 
 ***
 
-### translations?
+### selectedXval?
 
-> `optional` **translations?**: `any`
+> `optional` **selectedXval?**: `string` \| `number` \| [`xValSelection`](xValSelection)
 
-`next-intl` translator for chart labels and tooltips.
+Externally controlled X value (or `{ x, label }` marker) to highlight.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`selectedXval`](LineChartBaseProps#selectedxval)
 
 ***
 
-### isDummyMode?
+### onClickEvent?
 
-> `optional` **isDummyMode?**: `boolean`
+> `optional` **onClickEvent?**: (`point`) => `void`
 
-Uses bundled demonstration data instead of the backend.
+External click handler invoked with the clicked point.
 
-#### Default Value
+#### Parameters
 
-```ts
-false
-```
+##### point
+
+[`ChartPoint`](ChartPoint)
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`onClickEvent`](LineChartBaseProps#onclickevent)
+
+***
+
+### onHoverEvent?
+
+> `optional` **onHoverEvent?**: (`point`) => `void`
+
+External hover handler invoked with the hovered point or `null` on pointer leave.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint) \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`onHoverEvent`](LineChartBaseProps#onhoverevent)
 
 ***
 
@@ -91,20 +141,96 @@ false
 
 > `optional` **yDomain?**: \[`number`, `number`\]
 
-Optional fixed numeric extent for the Y axis.
+Optional fixed numeric `[min, max]` extent for the Y axis.
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`yDomain`](LineChartBaseProps#ydomain)
 
 ***
 
-### dataMode?
+### xTickFormatter?
 
-> `optional` **dataMode?**: `"linked"` \| `"generic"`
+> `optional` **xTickFormatter?**: (`value`) => `string`
 
-Selects the reusable row-oriented chart adapter used by layout templates.
+Optional X-axis tick label formatter (e.g. abbreviated state names).
+
+#### Parameters
+
+##### value
+
+`string` \| `number`
+
+#### Returns
+
+`string`
+
+#### Inherited from
+
+[`LineChartBaseProps`](LineChartBaseProps).[`xTickFormatter`](LineChartBaseProps#xtickformatter)
 
 ***
 
-### rowLimit?
+### data?
 
-> `optional` **rowLimit?**: `number` \| `null`
+> `optional` **data?**: [`ChartPoint`](ChartPoint)[]
 
-Maximum number of generic dataset rows rendered before truncation.
+Externally prepared chart points.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`data`](StandardOnlyChartProps#data)
+
+***
+
+### isDummyMode?
+
+> `optional` **isDummyMode?**: `boolean`
+
+Renders built-in demonstration records.
+
+#### Default Value
+
+```ts
+false
+```
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isDummyMode`](StandardOnlyChartProps#isdummymode)
+
+***
+
+### isLoading?
+
+> `optional` **isLoading?**: `boolean`
+
+Direct data-loading state forwarded from external fetch wrappers inside `interaction.tsx`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isLoading`](StandardOnlyChartProps#isloading)
+
+***
+
+### errorMessage?
+
+> `optional` **errorMessage?**: `string`
+
+Error from an external data or metadata request.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`errorMessage`](StandardOnlyChartProps#errormessage)
+
+***
+
+### featureDescription?
+
+> `optional` **featureDescription?**: `string`
+
+Optional metric description displayed in tooltips when using external `data`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`featureDescription`](StandardOnlyChartProps#featuredescription)

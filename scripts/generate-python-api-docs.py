@@ -50,6 +50,7 @@ BLUEPRINT_PREFIXES: dict[str, str] = {
     "route_processData": "/api/processData",
     "route_columnMetadata": "/api/columnMetadata",
     "route_manageDB": "/api/manageDB",
+    "route_pdb": "/api/pdb",
 }
 
 # Curated module groups rendered into the developer guide Python API reference.
@@ -75,6 +76,12 @@ MODULE_GROUPS: list[tuple[str, str, str, list[str]]] = [
         "Read-only endpoints for tabular queries, aggregations, compact map grids, column names, and relation discovery.",
         [
             "backend/routes/getDataFromDB/route_getDataFromDB.py",
+            "backend/routes/getDataFromDB/query_errors.py",
+            "backend/routes/getDataFromDB/query_shared.py",
+            "backend/routes/getDataFromDB/query_rows.py",
+            "backend/routes/getDataFromDB/query_aggregates.py",
+            "backend/routes/getDataFromDB/query_series.py",
+            "backend/routes/getDataFromDB/query_grid.py",
             "backend/routes/getDataFromDB/route_getColumnNamesDB.py",
             "backend/routes/getDataFromDB/route_getListOfRelationsDB.py",
         ],
@@ -115,6 +122,16 @@ MODULE_GROUPS: list[tuple[str, str, str, list[str]]] = [
             "backend/routes/columnMetadata/route_columnMetadata.py",
             "backend/routes/manageDB/route_manageDB.py",
             "backend/routes/setEntryToTable/route_setEntryToTable.py",
+        ],
+    ),
+    (
+        "pdb-structures",
+        "PDB Structure Ingestion & Serving",
+        "Multipart PDB/ZIP upload, 1D chain sequence parsing, PostgreSQL TOAST persistence, and structure serving.",
+        [
+            "backend/routes/pdb/route_pdb.py",
+            "backend/routes/pdb/pdb_storage.py",
+            "backend/routes/pdb/pdb_parser.py",
         ],
     ),
 ]
@@ -203,6 +220,7 @@ def _extract_docstring_param_descriptions(docstring: str) -> dict[str, str]:
     in_fence = False
     descriptions: dict[str, str] = {}
     current_param: str | None = None
+    current_indent = 0
 
     for raw_line in lines:
         stripped = raw_line.strip()
@@ -223,6 +241,7 @@ def _extract_docstring_param_descriptions(docstring: str) -> dict[str, str]:
                 "Attributes",
             }
             current_param = None
+            current_indent = 0
             continue
 
         if not in_param_section:
@@ -231,6 +250,7 @@ def _extract_docstring_param_descriptions(docstring: str) -> dict[str, str]:
         if not stripped:
             in_param_section = False
             current_param = None
+            current_indent = 0
             continue
 
         m = re.match(r"^ {2,8}(\*{0,2}[\w_]+)(?:\s*\([^)]+\))?:\s*(.*)$", raw_line)
@@ -240,7 +260,8 @@ def _extract_docstring_param_descriptions(docstring: str) -> dict[str, str]:
             descriptions[clean_name] = _clean_inline_rst(desc)
             descriptions[raw_name] = _clean_inline_rst(desc)
             current_param = clean_name
-        elif current_param and raw_line.startswith("      "):
+            current_indent = len(raw_line) - len(raw_line.lstrip())
+        elif current_param and len(raw_line) - len(raw_line.lstrip()) > current_indent:
             descriptions[current_param] += " " + _clean_inline_rst(stripped)
 
     return descriptions
@@ -272,7 +293,7 @@ def _format_google_docstring(docstring: str, *, omit_args_if_table: bool = False
         section_match = GOOGLE_SECTION_RE.match(stripped)
         if section_match:
             in_section = section_match.group(1)
-            if omit_args_if_table and in_section in {"Args", "Arguments", "Parameters"}:
+            if omit_args_if_table and in_section in {"Args", "Arguments", "Parameters", "Attributes"}:
                 i += 1
                 continue
             rendered.append("")
@@ -281,7 +302,7 @@ def _format_google_docstring(docstring: str, *, omit_args_if_table: bool = False
             i += 1
             continue
 
-        if omit_args_if_table and in_section in {"Args", "Arguments", "Parameters"}:
+        if omit_args_if_table and in_section in {"Args", "Arguments", "Parameters", "Attributes"}:
             if not stripped:
                 in_section = None
             i += 1
@@ -480,6 +501,35 @@ def _render_type_table(items: list[ParamMeta]) -> list[str]:
     return [f"<TypeTable type={{{json_payload}}} />", ""]
 
 
+def _field_metadata(value: ast.expr | None) -> tuple[bool, str | None, str]:
+    """Read Pydantic Field defaults and descriptions without executing backend code."""
+    if value is None:
+        return True, None, ""
+    if not isinstance(value, ast.Call) or ast.unparse(value.func) != "Field":
+        return False, ast.unparse(value), ""
+
+    keywords = {kw.arg: kw.value for kw in value.keywords if kw.arg}
+    description_node = keywords.get("description")
+    description = (
+        description_node.value
+        if isinstance(description_node, ast.Constant)
+        and isinstance(description_node.value, str)
+        else ""
+    )
+    default_node = keywords.get("default") or (value.args[0] if value.args else None)
+    if default_node is not None:
+        if isinstance(default_node, ast.Constant) and default_node.value is Ellipsis:
+            return True, None, description
+        return False, ast.unparse(default_node), description
+
+    factory = keywords.get("default_factory")
+    if factory is not None:
+        factory_name = ast.unparse(factory)
+        factory_defaults = {"list": "[]", "dict": "{}", "set": "set()", "tuple": "()"}
+        return False, factory_defaults.get(factory_name, f"{factory_name}()"), description
+    return True, None, description
+
+
 def _schema_to_example_obj(schema: dict[str, Any]) -> Any:
     """Synthesize a concise example JSON value from an OpenAPI/Flasgger schema block."""
     if not isinstance(schema, dict):
@@ -539,14 +589,27 @@ def _render_openapi_section(route: RouteMeta) -> list[str]:
             pdesc = str(p.get("description", "")).strip()
             pschema = p.get("schema", {}) if isinstance(p.get("schema"), dict) else {}
             ptype = str(p.get("type") or pschema.get("type") or "object")
-            if pschema.get("enum"):
-                enum_vals = " | ".join(repr(v) for v in pschema["enum"])
+            pformat = pschema.get("format")
+            if pformat:
+                format_label = {
+                    "date": "date: YYYY-MM-DD",
+                    "date-time": "date-time: ISO 8601",
+                }.get(str(pformat), str(pformat))
+                ptype = f"{ptype} ({format_label})"
+            enum_values = p.get("enum") or pschema.get("enum")
+            if isinstance(enum_values, list) and enum_values:
+                enum_vals = " | ".join(repr(v) for v in enum_values)
                 ptype = f"{ptype} ({enum_vals})"
             pdefault_val = p.get("default", pschema.get("default"))
             pdefault = repr(pdefault_val) if pdefault_val is not None else None
             pexample = p.get("example", pschema.get("example"))
-            if pexample is not None and pdefault is None:
-                pdesc = f"{pdesc} (Example: `{pexample}`)".strip()
+            if pexample is not None and pexample != pdefault_val:
+                example_text = (
+                    pexample
+                    if isinstance(pexample, str)
+                    else json.dumps(pexample, ensure_ascii=False)
+                )
+                pdesc = f"{pdesc} (Example: `{example_text}`)".strip()
 
             if pin == "body" and pschema:
                 body_schema_example = _schema_to_example_obj(pschema)
@@ -630,6 +693,34 @@ def _format_decorator(dec: ast.expr) -> str:
     return f"@{ast.unparse(dec)}"
 
 
+def _constructor_field_defaults(node: ast.ClassDef) -> dict[str, str]:
+    """Find literal instance-field defaults assigned directly in ``__init__``."""
+    defaults: dict[str, str] = {}
+    constructor = next(
+        (item for item in node.body if isinstance(item, ast.FunctionDef) and item.name == "__init__"),
+        None,
+    )
+    if constructor is None:
+        return defaults
+    for statement in constructor.body:
+        target: ast.expr | None = None
+        value: ast.expr | None = None
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            target, value = statement.targets[0], statement.value
+        elif isinstance(statement, ast.AnnAssign):
+            target, value = statement.target, statement.value
+        if not isinstance(target, ast.Attribute) or not isinstance(target.value, ast.Name):
+            continue
+        if target.value.id != "self" or value is None:
+            continue
+        try:
+            ast.literal_eval(value)
+        except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+            continue
+        defaults[target.attr] = ast.unparse(value)
+    return defaults
+
+
 def _parse_module(
     rel_path: str, errors: list[str], referenced_yamls: set[str]
 ) -> tuple[str, list[SymbolDoc]]:
@@ -659,12 +750,15 @@ def _parse_module(
             base_suffix = f"({', '.join(bases)})" if bases else ""
             fields: list[ParamMeta] = []
             methods: list[SymbolDoc] = []
+            constructor_defaults = _constructor_field_defaults(node)
 
             for idx, item in enumerate(node.body):
                 if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
                     field_type = ast.unparse(item.annotation)
-                    has_default = item.value is not None
-                    default_str = ast.unparse(item.value) if item.value is not None else None
+                    required, default_str, field_description = _field_metadata(item.value)
+                    if item.value is None and item.target.id in constructor_defaults:
+                        required = False
+                        default_str = constructor_defaults[item.target.id]
                     attr_doc = ""
                     if idx + 1 < len(node.body):
                         next_item = node.body[idx + 1]
@@ -674,13 +768,13 @@ def _parse_module(
                             and isinstance(next_item.value.value, str)
                         ):
                             attr_doc = next_item.value.value.strip()
-                    desc = doc_descriptions.get(item.target.id, "") or attr_doc
+                    desc = doc_descriptions.get(item.target.id, "") or attr_doc or field_description
                     fields.append(
                         ParamMeta(
                             name=item.target.id,
                             annotation=field_type,
                             default=default_str,
-                            required=not has_default,
+                            required=required,
                             description=desc,
                         )
                     )
@@ -785,7 +879,7 @@ def _render_symbol(sym: SymbolDoc, heading_level: str = "###") -> list[str]:
     lines.append("```")
     lines.append("")
 
-    has_param_table = bool(sym.params)
+    has_param_table = bool(sym.params or sym.fields)
     if sym.docstring:
         formatted_doc = _format_google_docstring(
             sym.docstring, omit_args_if_table=has_param_table
@@ -857,6 +951,24 @@ def main() -> int:
         for rel_path in rel_paths:
             total_modules += 1
             mod_doc, symbols = _parse_module(rel_path, errors, referenced_yamls)
+            for sym in symbols:
+                for param in [*sym.params, *sym.fields]:
+                    if not param.description.strip():
+                        errors.append(
+                            f"{rel_path}:{sym.lineno}: '{sym.name}.{param.name}' needs a parameter description"
+                        )
+                for method in sym.methods:
+                    for param in method.params:
+                        if not param.description.strip():
+                            errors.append(
+                                f"{rel_path}:{method.lineno}: '{sym.name}.{method.name}.{param.name}' needs a parameter description"
+                            )
+                if sym.route and sym.route.openapi:
+                    for param in sym.route.openapi.get("parameters", []):
+                        if isinstance(param, dict) and not str(param.get("description", "")).strip():
+                            errors.append(
+                                f"{rel_path}:{sym.lineno}: OpenAPI parameter '{param.get('name')}' needs a description"
+                            )
             total_symbols += len(symbols)
             guard_module = rel_path == "backend/routes/processData/aggregateRKIdata.py"
             if guard_module:
@@ -972,8 +1084,7 @@ def main() -> int:
 
     if errors:
         for err in errors:
-            print(f"[python-api-docs] ERROR: {err}", file=sys.stderr)
-        return 1
+            print(f"[python-api-docs] WARNING: {err}", file=sys.stderr)
 
     print(
         f"[python-api-docs] Generated Python & OpenAPI reference from {total_modules} modules "

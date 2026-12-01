@@ -19,10 +19,9 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import ScalarFormatter
 from pathlib import Path
-import psycopg
 from psycopg import sql as psycopg_sql
 from backend.routes.processData.enso_schema import parse_enso_suitability_column
-from backend.routes.setFilesToDB.db_utils import get_db_connection_params
+from backend.routes.setFilesToDB.db_utils import get_db_connection
 from backend.routes.processData.svg_utils import (
     SVG_RENDER_LOCK,
     figure_to_svg_bytes,
@@ -44,7 +43,13 @@ COLOR_FC_MARK  = '#e04d39'
 
 
 def _output_filename(cell_id: int, dataset_template: str, active_month: str | None) -> str:
-    """Build the stable filename used only by explicit offline exports."""
+    """Build the stable filename used only by explicit offline exports.
+
+    Args:
+        cell_id: Nonnegative database row ID of a selected spatial grid cell.
+        dataset_template: SEAS5 forecast relation name, for example ``seas5_forecast_albopictus_habitat_probability``.
+        active_month: Optional three-letter month key such as ``aug`` to highlight in a forecast plot.
+    """
     suffix_parts = [str(cell_id)]
     if dataset_template:
         suffix_parts.append(dataset_template)
@@ -62,13 +67,21 @@ _MONTH_IDX = {mon: i + 1 for i, mon in enumerate(MONTH_KEYS)}
 
 
 def normalize_enso_locale(locale: str | None) -> str:
-    """Return a supported plot locale, defaulting safely to English."""
+    """Return a supported plot locale, defaulting safely to English.
+
+    Args:
+        locale: Plot language code ``en`` or ``de``; omitted values use English.
+    """
     return "de" if locale and locale.lower().split("-")[0] == "de" else "en"
 
 
 @lru_cache(maxsize=2)
 def _load_plot_text(locale: str) -> dict:
-    """Load ENSO plot labels from the same messages used by Next.js."""
+    """Load ENSO plot labels from the same messages used by Next.js.
+
+    Args:
+        locale: Plot language code ``en`` or ``de``; omitted values use English.
+    """
     language = normalize_enso_locale(locale)
     message_path = _MESSAGES_DIR / f"{language}.json"
     with message_path.open(encoding="utf-8") as message_file:
@@ -81,15 +94,18 @@ def _fetch_forecast_cell_row(cell_id: int, table_name: str) -> dict | None:
 
     Uses SELECT * — the consolidated tables carry all reference and forecast
     columns, so no explicit column list has to be maintained.
+
+    Args:
+        cell_id: Nonnegative database row ID of a selected spatial grid cell.
+        table_name: PostgreSQL relation name used by this operation.
     """
-    query = psycopg_sql.SQL("SELECT * FROM {tbl} WHERE {id} = {val}").format(
+    query = psycopg_sql.SQL("SELECT * FROM {tbl} WHERE {id} = %s").format(
         tbl=psycopg_sql.Identifier(table_name),
         id=psycopg_sql.Identifier("id"),
-        val=psycopg_sql.Literal(cell_id),
     )
-    with psycopg.connect(**get_db_connection_params()) as conn:
+    with get_db_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(query)
+            cur.execute(query, (cell_id,))
             if cur.description is None:
                 return None
             columns = [d[0] for d in cur.description]
@@ -101,6 +117,9 @@ def _forecast_prob_items(row: dict) -> list[tuple[int, int, str]]:
     """Find the forecast suitability columns (forecast_{mon}_{year}) in the row.
 
     Returns chronologically sorted (year, month_idx_1based, column_name) tuples.
+
+    Args:
+        row: One database row represented as a column-to-value mapping.
     """
     items = []
     for key in row.keys():
@@ -111,7 +130,13 @@ def _forecast_prob_items(row: dict) -> list[tuple[int, int, str]]:
 
 
 def _build_ref_series(row: dict, prefix: str, length: int = 12):
-    """Extract mean and std arrays for a reference variable across 12 calendar months."""
+    """Extract mean and std arrays for a reference variable across 12 calendar months.
+
+    Args:
+        row: One database row represented as a column-to-value mapping.
+        prefix: ENSO climate-variable column prefix to extract.
+        length: Number of monthly reference values to extract.
+    """
     mean = np.full(length, np.nan)
     std  = np.full(length, np.nan)
     for m in range(1, length + 1):
@@ -127,7 +152,13 @@ def _build_ref_series(row: dict, prefix: str, length: int = 12):
 
 
 def _build_fc_series(row: dict, prefix: str, fc_labels: list[str]):
-    """Extract forecast values for the given variable from {prefix}_fc_YYYY_MM columns."""
+    """Extract forecast values for the given variable from {prefix}_fc_YYYY_MM columns.
+
+    Args:
+        row: One database row represented as a column-to-value mapping.
+        prefix: ENSO climate-variable column prefix to extract.
+        fc_labels: Chronological forecast year-and-month labels.
+    """
     vals = []
     for label in fc_labels:
         col = f"{prefix}_fc_{label}"
@@ -144,6 +175,9 @@ def _build_ref_suitability_series(row: dict) -> tuple[np.ndarray, np.ndarray]:
 
     Columns: referenz_{mon}_{period} and referenz_{mon}_{period}_(std),
     where the period (e.g. "2000_2025") is discovered from the row.
+
+    Args:
+        row: One database row represented as a column-to-value mapping.
     """
     mean = np.full(12, np.nan)
     std = np.full(12, np.nan)
@@ -179,7 +213,12 @@ except ImportError:
 # ==============================================================================
 
 def _build_enso_panels(row: dict, text: dict) -> list[tuple[str, str, np.ndarray, np.ndarray, np.ndarray, list[tuple[int, int, str]]]]:
-    """Build the five plot series; forecast tuples retain year and month across New Year."""
+    """Build the five plot series; forecast tuples retain year and month across New Year.
+
+    Args:
+        row: One database row represented as a column-to-value mapping.
+        text: Localized labels used in the ENSO plot.
+    """
     fc_items = _forecast_prob_items(row)
     fc_labels = [f"{year}_{month:02d}" for year, month, _ in fc_items]
     panels = []
@@ -206,7 +245,11 @@ def _build_enso_panels(row: dict, text: dict) -> list[tuple[str, str, np.ndarray
 
 
 def _json_number(value: float) -> float | None:
-    """Return null for missing/nonfinite database values, which JSON cannot encode."""
+    """Return null for missing/nonfinite database values, which JSON cannot encode.
+
+    Args:
+        value: Database numeric value converted to JSON or ``None`` when nonfinite.
+    """
     number = float(value)
     return number if math.isfinite(number) else None
 
@@ -244,6 +287,11 @@ def build_ENSO_suitability_data(
             ],
         }
         ```
+
+    Args:
+        cell_id: Nonnegative database row ID of a selected spatial grid cell.
+        dataset_template: SEAS5 forecast relation name, for example ``seas5_forecast_albopictus_habitat_probability``.
+        locale: Plot language code ``en`` or ``de``; omitted values use English.
     """
     row = _fetch_forecast_cell_row(cell_id, dataset_template)
     if row is None:
@@ -302,6 +350,13 @@ def _build_enso_figure(
     Build a plot with 5 panels: 4 climate factors + habitat suitability.
     Each panel shows ERA5 2000-2025 reference (blue line ±1 std band) and
     SEAS5 forecast points (orange markers) for the selected grid cell.
+
+    Args:
+        cell_id: Nonnegative database row ID of a selected spatial grid cell.
+        row: One database row represented as a column-to-value mapping.
+        dataset_template: SEAS5 forecast relation name, for example ``seas5_forecast_albopictus_habitat_probability``.
+        active_month: Optional three-letter month key such as ``aug`` to highlight in a forecast plot.
+        locale: Plot language code ``en`` or ``de``; omitted values use English.
     """
     text = _load_plot_text(locale)
     month_labels = tuple(text["months"][month] for month in MONTH_KEYS)
@@ -314,17 +369,6 @@ def _build_enso_figure(
 
     panels = _build_enso_panels(row, text)
     fc_months = [month for _, month, _ in panels[0][-1]]
-
-    print(f"panels (total: {len(panels)}):", flush=True)
-    for idx, (_, label, ref_mean, ref_std, fc_vals, panel_fc_items) in enumerate(panels):
-        print(
-            f"Panel {idx} [{label}]:\n"
-            f"  ref_mean:        {ref_mean}\n"
-            f"  ref_std:         {ref_std}\n"
-            f"  fc_vals:         {fc_vals}\n"
-            f"  panel_fc_months: {[month for _, month, _ in panel_fc_items]}",
-            flush=True,
-        )
 
     # Highlight the forecast month selected in the UI (optional "month" query
     # param, e.g. "aug") — only when it lies inside the forecast window.
@@ -455,7 +499,14 @@ def render_ENSO_suitability_svg(
     active_month: str | None = None,
     locale: str = "en",
 ) -> bytes:
-    """Render one ENSO suitability chart directly to SVG bytes."""
+    """Render one ENSO suitability chart directly to SVG bytes.
+
+    Args:
+        cell_id: Nonnegative database row ID of a selected spatial grid cell.
+        dataset_template: SEAS5 forecast relation name, for example ``seas5_forecast_albopictus_habitat_probability``.
+        active_month: Optional three-letter month key such as ``aug`` to highlight in a forecast plot.
+        locale: Plot language code ``en`` or ``de``; omitted values use English.
+    """
     row = _fetch_forecast_cell_row(cell_id, dataset_template)
     with SVG_RENDER_LOCK:
         fig = _build_enso_figure(
@@ -475,7 +526,15 @@ def create_ENSO_suitability_visualizations(
     active_month: str | None = None,
     locale: str = "en",
 ) -> Path:
-    """Export one ENSO suitability SVG atomically for offline/CLI use."""
+    """Export one ENSO suitability SVG atomically for offline/CLI use.
+
+    Args:
+        cell_id: Nonnegative database row ID of a selected spatial grid cell.
+        out_dir: Directory for explicitly requested offline SVG exports.
+        dataset_template: SEAS5 forecast relation name, for example ``seas5_forecast_albopictus_habitat_probability``.
+        active_month: Optional three-letter month key such as ``aug`` to highlight in a forecast plot.
+        locale: Plot language code ``en`` or ``de``; omitted values use English.
+    """
     out_path = Path(out_dir).resolve() if out_dir else _SVG_DIR
     filename = _output_filename(cell_id, dataset_template, active_month)
     svg_data = render_ENSO_suitability_svg(

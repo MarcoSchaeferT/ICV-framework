@@ -54,3 +54,6 @@ db/.secrests.db_url
 # svg
 backend/routes/processData/results_svg/*.svg
 .DS_Store
+
+# pdb
+*.pdb

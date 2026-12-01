@@ -8,13 +8,11 @@ import json
 import os
 import sys
 import tarfile
-import uuid
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
-import psycopg
 import shapely
 from dotenv import load_dotenv
 from psycopg import sql
@@ -25,8 +23,12 @@ from shapely.strtree import STRtree
 
 # Load environment variables for standalone/script usage.
 root_dir = Path(__file__).parent.parent.parent.parent
+if str(root_dir) not in sys.path:
+    sys.path.insert(0, str(root_dir))
 dotenv_path = root_dir / ".env"
 load_dotenv(dotenv_path=dotenv_path)
+
+from backend.routes.setFilesToDB.db_utils import get_db_connection
 
 _BATCH_SIZE = 10_000
 _TEMP_UPDATE_TABLE = "country_assignment_updates"
@@ -41,42 +43,13 @@ _MAX_VERTEX_COUNT = 10
 _MAX_GEOM_STR_LEN = 1_000
 
 
-def get_db_connection_params() -> dict:
-    """Parse ``DATABASE_URL`` for this standalone country-assignment worker.
-
-    Local runs translate the Docker hostname ``icv-database`` to ``localhost``.
-    A missing URL raises ``ValueError``.
-    """
-    database_url = os.getenv("DATABASE_URL", "")
-    if not database_url:
-        raise ValueError("DATABASE_URL not set.")
-
-    url = database_url.split("://", 1)[1]
-    auth, rest = url.rsplit("@", 1)
-    user, password = auth.split(":", 1)
-    host_port, database = rest.split("/", 1)
-
-    host, separator, port = host_port.rpartition(":")
-    if not separator:
-        host = host_port
-        port = "5432"
-
-    if os.getenv("IS_DOCKER", "false").lower() != "true" and host == "icv-database":
-        host = "localhost"
-
-    return {
-        "host": host,
-        "port": int(port),
-        "user": user,
-        "password": password,
-        "dbname": database.split("?", 1)[0],
-    }
-
-
 def load_world_map(path: Path):
     """Read the first GeoJSON member from a compressed world-map archive.
 
     Raises ``ValueError`` when no readable GeoJSON member is present.
+
+    Args:
+        path: Path to the compressed GeoJSON archive to load.
     """
     with tarfile.open(path, "r:gz") as tar:
         members = [
@@ -124,7 +97,11 @@ def _load_country_index():
 
 
 def parse_geometry(geo_str):
-    """Parse one geometry for the compatibility fallback path."""
+    """Parse one geometry for the compatibility fallback path.
+
+    Args:
+        geo_str: WKT geometry text read from the relation.
+    """
     if not geo_str:
         return None
     geo_str = str(geo_str).strip()
@@ -137,7 +114,14 @@ def parse_geometry(geo_str):
 
 
 def _vectorized_updates(rows, tree, iso_codes, admin_names):
-    """Assign a database batch using Shapely 2 vector operations."""
+    """Assign a database batch using Shapely 2 vector operations.
+
+    Args:
+        rows: Batch of database rows to inspect or update.
+        tree: Shapely spatial index of country polygons.
+        iso_codes: ISO alpha-3 country codes aligned with indexed polygons.
+        admin_names: Country names aligned with indexed polygons.
+    """
     geometries = np.empty(len(rows), dtype=object)
     geometries[:] = None
     wkt_positions: list[int] = []
@@ -196,7 +180,16 @@ def _vectorized_updates(rows, tree, iso_codes, admin_names):
 def _scalar_updates(
     rows, tree, polygons, iso_codes, admin_names, geometry_indices
 ):
-    """Compatibility path for Shapely versions without vectorized parsers."""
+    """Compatibility path for Shapely versions without vectorized parsers.
+
+    Args:
+        rows: Batch of database rows to inspect or update.
+        tree: Shapely spatial index of country polygons.
+        polygons: Country polygons queried for geographic containment.
+        iso_codes: ISO alpha-3 country codes aligned with indexed polygons.
+        admin_names: Country names aligned with indexed polygons.
+        geometry_indices: Indices relating spatial-index matches to country metadata.
+    """
     updates = []
     for row_id, geometry_value in rows:
         row_geometry = parse_geometry(geometry_value)
@@ -229,6 +222,10 @@ def _country_updates(rows, country_index):
 
     Vectorized Shapely matching is attempted first. A failure is logged and
     retried with per-geometry matching rather than aborting the upload.
+
+    Args:
+        rows: Batch of database rows to inspect or update.
+        country_index: Prepared country geometry and metadata index.
     """
     tree, polygons, iso_codes, admin_names, geometry_indices = country_index
     if hasattr(shapely, "from_wkt") and hasattr(tree, "query"):
@@ -245,7 +242,13 @@ def _country_updates(rows, country_index):
 
 
 def _apply_updates(writer_conn, table_name: str, updates) -> int:
-    """COPY one result batch and apply it with a single set-based UPDATE."""
+    """COPY one result batch and apply it with a single set-based UPDATE.
+
+    Args:
+        writer_conn: Psycopg connection used for the batch update transaction.
+        table_name: PostgreSQL relation name used by this operation.
+        updates: Country assignment records to apply to matching row IDs.
+    """
     if not updates:
         return 0
 
@@ -281,6 +284,7 @@ def assign_geo_pos_to_country(
     skip_existing: bool = True,
     progress_callback: Optional[Callable[[int, int], None]] = None,
     total_rows: Optional[int] = None,
+    update_metadata: bool = True,
 ):
     """Write ``iso_a3`` and ``admin`` for geometries in a PostgreSQL table.
 
@@ -289,6 +293,8 @@ def assign_geo_pos_to_country(
         skip_existing: Update only rows with no country code when true.
         progress_callback: Optional callback receiving processed and total rows.
         total_rows: Known row count; otherwise queried from PostgreSQL.
+        update_metadata: Populate country columns in metadata unless this is
+            an unpublished upload staging relation.
 
     Returns:
         Number of rows matched and updated with a country.
@@ -299,83 +305,129 @@ def assign_geo_pos_to_country(
     """
     print("Loading cached world map index...")
     country_index = _load_country_index()
-    params = get_db_connection_params()
     condition = "WHERE iso_a3 IS NULL OR iso_a3 = ''" if skip_existing else ""
     condition_sql = sql.SQL(condition)
     total_updated = 0
     processed_rows = 0
 
-    with psycopg.connect(**params) as writer_conn:
-        with writer_conn.cursor() as cur:
-            cur.execute(
-                sql.SQL(
-                    "ALTER TABLE {table} ADD COLUMN IF NOT EXISTS iso_a3 VARCHAR(3)"
-                ).format(table=sql.Identifier(table_name))
-            )
-            cur.execute(
-                sql.SQL(
-                    "ALTER TABLE {table} ADD COLUMN IF NOT EXISTS admin VARCHAR(255)"
-                ).format(table=sql.Identifier(table_name))
-            )
-            cur.execute(
-                sql.SQL(
-                    """
-                    CREATE TEMP TABLE {updates}
-                    ON COMMIT PRESERVE ROWS
-                    AS SELECT id, iso_a3, admin
-                    FROM {target}
-                    WITH NO DATA
-                    """
-                ).format(
-                    updates=sql.Identifier(_TEMP_UPDATE_TABLE),
-                    target=sql.Identifier(table_name),
-                )
-            )
-            writer_conn.commit()
-
-            if total_rows is None:
-                cur.execute(
-                    sql.SQL("SELECT COUNT(*) FROM {table} {condition}").format(
-                        table=sql.Identifier(table_name),
-                        condition=condition_sql,
-                    )
-                )
-                count_row = cur.fetchone()
-                total_rows = int(count_row[0]) if count_row else 0
-            else:
-                total_rows = max(0, int(total_rows))
-            writer_conn.commit()
-
+    with get_db_connection() as writer_conn:
         try:
-            from backend.routes.columnMetadata.route_columnMetadata import (
-                populate_column_metadata,
-            )
-
-            populate_column_metadata(table_name, ["iso_a3", "admin"])
-        except Exception as metadata_error:
-            print(
-                f"WARNING: Could not update column metadata for {table_name} "
-                f"(iso_a3, admin): {metadata_error}"
-            )
-
-        # Keep the large result set on PostgreSQL and fetch only one batch at a
-        # time. A separate writer connection allows each update batch to commit
-        # without closing or materializing the server-side read cursor.
-        with psycopg.connect(**params) as reader_conn:
-            cursor_name = f"country_assignment_{uuid.uuid4().hex}"
-            with reader_conn.cursor(name=cursor_name) as read_cur:
-                read_cur.execute(
-                    sql.SQL("SELECT id, geometry FROM {table} {condition}").format(
-                        table=sql.Identifier(table_name),
-                        condition=condition_sql,
+            with writer_conn.cursor() as cur:
+                cur.execute(
+                    sql.SQL(
+                        "ALTER TABLE {table} ADD COLUMN IF NOT EXISTS iso_a3 VARCHAR(3)"
+                    ).format(table=sql.Identifier(table_name))
+                )
+                cur.execute(
+                    sql.SQL(
+                        "ALTER TABLE {table} ADD COLUMN IF NOT EXISTS admin VARCHAR(255)"
+                    ).format(table=sql.Identifier(table_name))
+                )
+                cur.execute(
+                    sql.SQL("DROP TABLE IF EXISTS {updates}").format(
+                        updates=sql.Identifier(_TEMP_UPDATE_TABLE)
                     )
                 )
-                while rows := read_cur.fetchmany(_BATCH_SIZE):
-                    updates = _country_updates(rows, country_index)
-                    total_updated += _apply_updates(writer_conn, table_name, updates)
-                    processed_rows += len(rows)
-                    if progress_callback:
-                        progress_callback(processed_rows, total_rows)
+                cur.execute(
+                    sql.SQL(
+                        """
+                        CREATE TEMP TABLE {updates}
+                        ON COMMIT PRESERVE ROWS
+                        AS SELECT id, iso_a3, admin
+                        FROM {target}
+                        WITH NO DATA
+                        """
+                    ).format(
+                        updates=sql.Identifier(_TEMP_UPDATE_TABLE),
+                        target=sql.Identifier(table_name),
+                    )
+                )
+                writer_conn.commit()
+
+                if total_rows is None:
+                    cur.execute(
+                        sql.SQL("SELECT COUNT(*) FROM {table} {condition}").format(
+                            table=sql.Identifier(table_name),
+                            condition=condition_sql,
+                        )
+                    )
+                    count_row = cur.fetchone()
+                    total_rows = int(count_row[0]) if count_row else 0
+                else:
+                    total_rows = max(0, int(total_rows))
+                writer_conn.commit()
+
+            if update_metadata:
+                try:
+                    from backend.routes.columnMetadata.route_columnMetadata import (
+                        populate_column_metadata,
+                    )
+
+                    populate_column_metadata(table_name, ["iso_a3", "admin"])
+                except Exception as metadata_error:
+                    print(
+                        f"WARNING: Could not update column metadata for {table_name} "
+                        f"(iso_a3, admin): {metadata_error}"
+                    )
+
+            # Stream bounded keyset pages on the single writer connection so each
+            # upload uses at most one pooled connection and cannot deadlock
+            # under concurrent uploads.
+            last_id = None
+            while True:
+                where_parts: list[sql.Composed] = []
+                query_params: list = []
+                if last_id is not None:
+                    where_parts.append(sql.SQL("id > %s"))
+                    query_params.append(last_id)
+                if skip_existing:
+                    where_parts.append(sql.SQL("(iso_a3 IS NULL OR iso_a3 = '')"))
+
+                where_clause = (
+                    sql.SQL(" WHERE ") + sql.SQL(" AND ").join(where_parts)
+                    if where_parts
+                    else sql.SQL("")
+                )
+                batch_query = sql.SQL(
+                    "SELECT id, geometry FROM {table}{where} ORDER BY id LIMIT %s"
+                ).format(
+                    table=sql.Identifier(table_name),
+                    where=where_clause,
+                )
+                query_params.append(_BATCH_SIZE)
+
+                with writer_conn.cursor() as read_cur:
+                    read_cur.execute(batch_query, query_params)
+                    rows = read_cur.fetchall()
+
+                if not rows:
+                    break
+                last_id = rows[-1][0]
+                updates = _country_updates(rows, country_index)
+                total_updated += _apply_updates(writer_conn, table_name, updates)
+                processed_rows += len(rows)
+                if progress_callback:
+                    progress_callback(processed_rows, total_rows)
+            with writer_conn.cursor() as cur:
+                cur.execute(
+                    sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {} (iso_a3)").format(
+                        sql.Identifier(f"{table_name}_iso_a3_idx"),
+                        sql.Identifier(table_name),
+                    )
+                )
+            writer_conn.commit()
+        finally:
+            try:
+                writer_conn.rollback()
+                with writer_conn.cursor() as cur:
+                    cur.execute(
+                        sql.SQL("DROP TABLE IF EXISTS {updates}").format(
+                            updates=sql.Identifier(_TEMP_UPDATE_TABLE)
+                        )
+                    )
+                writer_conn.commit()
+            except Exception:
+                pass
 
     return total_updated
 

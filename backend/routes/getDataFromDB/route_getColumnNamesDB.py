@@ -20,6 +20,9 @@ class GetColumnNamesParams(BaseSchema):
         ```python
         params = GetColumnNamesParams(relationName="observations")
         ```
+
+    Attributes:
+        relationName: PostgreSQL relation name selected for this operation.
     """
     relationName: RelationName
 

@@ -7,15 +7,13 @@ title: BarChart
 
 ***
 
-> **BarChart**(`props`): `Element`
+> **BarChart**(`__namedParameters`): `Element`
 
-Chooses the generic or linked bar-chart implementation.
+Standard categorical/numeric bar chart backed by [StandardCartesianChart](StandardCartesianChart).
 
 ## Parameters
 
-### props
-
-Chart configuration; `dataMode` controls the implementation.
+### \_\_namedParameters
 
 #### chartProps
 
@@ -24,10 +22,3 @@ Chart configuration; `dataMode` controls the implementation.
 ## Returns
 
 `Element`
-
-A generic row-oriented chart or a linked Vis. Interface bar chart.
-
-## Remarks
-
-Defaults to `dataMode = "linked"` when omitted. Generic mode reads the relation from `ChartDatasetProvider`;
-linked mode follows `InterfaceContext` and the supplied `dataURL`.

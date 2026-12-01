@@ -11,7 +11,7 @@
             "type": "docker-run",
             "label": "docker-run: flask-server",
             "dockerRun": {
-                "image": "ICV-framework:test",
+                "image": "ICV-framework:latest",
                 "env": {
                     "FLASK_ENV": "development",
                     "FLASK_DEBUG": "1"

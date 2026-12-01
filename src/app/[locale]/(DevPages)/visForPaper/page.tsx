@@ -1,28 +1,19 @@
 
 "use client";
 
-import React, { useRef, useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import {apiRoutes } from "@/app/api_routes";
-import { InterfaceContextProvider, useInterfaceContext } from '@/components/contexts/InterfaceContext';
-import SGridPlotCard from '@/components/layout/SwapyGridPlotCard';
-import { CardPropsClass } from '@/components/layout/CardWrapper';
-import LeafD3MapLayerComponent, {LeafD3MapLayerProps}  from '@/components/plots/maps/LeafD3Map';
-import { createSwapy, Swapy } from 'swapy';
-import LinechartComponent, { LinechartProps } from '@/components/plots/linechart/linechart';
+import { useInterfaceContext } from '@/components/contexts/InterfaceContext';
+import { ViewPageShell, ViewCard } from '@/components/layout/ViewComposition';
+import { LeafD3MapLayerProps }  from '@/components/plots/maps/LeafD3Map';
+import LinechartComponent from '@/components/plots/linechart/linechart';
+import { useSpatialFeatureLinechartProps } from './interaction';
 import { useLocale ,useTranslations } from "next-intl";
 import { t_richConfig } from "@/app/const_store";
 import { useGetJSONData } from "@/app/hooks/useFetchAndCache";
 import { metaDataT } from '@/components/plots/MetaDataHandler';
-import {ViewMainInfoComponent} from '@/components/ViewPageMainInfo';
 import * as d3 from 'd3';
-import { useUIContext } from '@/components/contexts/UIContext';
 import { useLoadingTask, LoadingSpinnerAnimation } from '@/components/plots/maps/utils/loadingSpinner';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs"
 
 const isSWAPY = true;
 
@@ -31,12 +22,6 @@ export default function Home() {
 
   const locale = useLocale();
   const t = useTranslations("page_trainingDataView.pageContent");
-
-  const UI_contextT = useUIContext();
-  const layoutSizes = UI_contextT.layoutDims;
-
-  let mainInfoHeading = t.rich('mainInfo.heading', {...t_richConfig}) || '';
-  let mainInfoContent = t.rich('mainInfo.content', {...t_richConfig}) || '';
 
   let mapPropsWorld1 = LeafD3MapLayerProps();
   mapPropsWorld1.chartName = 'map_World';
@@ -86,79 +71,25 @@ export default function Home() {
       disableScroll: true,
     };
 
-     let d3MapCardProps2_overveiwDetail = CardPropsClass(
-          t.rich('tab_detailView', {...t_richConfig})?.toString() || '',
-          "","","");
-  
-
-  // intitialize data table context
-  useInterfaceContext();
-
-   // set up swapy (client side only)
-  const swapyRef = useRef<Swapy | null>(null)
-  const swapContainerRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const container =swapContainerRef.current;
-    console.log("container", container)
-    if(isSWAPY && container) {
-      swapyRef.current = createSwapy(container,{
-        animation: 'dynamic', // dynamic or spring or none
-        manualSwap: false,
-        swapMode: 'hover', //'hover' | 'drop';
-        autoScrollOnDrag: true,
-        // dragAxis: 'x',
-        // dragOnHold: true
-      })
-      swapyRef.current?.enable(isSWAPY)
-
-      return () => {
-        // Destroy the swapy instance on component destroy
-        swapyRef.current?.destroy()
-      }
-    };
-  }, []);
-
-  // build the page
-
   return (
-     <>
-     <InterfaceContextProvider>
-      <main className="flex max-h-fit flex-col items-center justify-between " style={{paddingTop: layoutSizes.gapSize}}>
-       
+    <ViewPageShell
+      viewportHeightVh={120}
+      swapyEnabled={isSWAPY}
+    >
+      {/*** Grid Cells ***/}
+      <ViewCard id="Stat1" span={[1, 6]}>{" "}</ViewCard>
+      <ViewCard id="Stat2" span={[1, 6]}>{" "}</ViewCard>
+      <ViewCard id="Stat3" span={[1, 6]}>{" "}</ViewCard>
+      <ViewCard id="Stat4" span={[1, 6]}>{" "}</ViewCard>
 
-        {/*** START: grid layout ***/}
-        <div ref={swapContainerRef} className={`w-full grid grid-cols-12 md:grid-cols-12`} style={{
-                gridTemplateRows: `repeat(auto-fill, minmax(${layoutSizes.rowSpanSize}vh, ${layoutSizes.rowSpanSize}vh))`,
-                gap: `${layoutSizes.gapSize}px`,
-                height: `calc(120vh - ${layoutSizes.topNavbarHeight}px - ${layoutSizes.gapSize*1}px)`,
-         
-            paddingRight: `${layoutSizes.gapSize}px`,
-             paddingLeft: `${layoutSizes.gapSize}px`,
+      <ViewCard id="Map1" span={[8, 12]} title="Grid Card 1">{" "}</ViewCard>
 
-
-        }}>
-        {/*** Grid Cells ***/}
-
-          <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat1","","","", )}>  </SGridPlotCard>
-          <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat2","","","",)}> </SGridPlotCard>
-          <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat3","","","", )}> </SGridPlotCard>
-          <SGridPlotCard rowColSpan={[1,3]} cardProps={CardPropsClass("Stat4","","","", )}>  </SGridPlotCard>
-
-          <SGridPlotCard rowColSpan={[8,6]} cardProps={CardPropsClass("Map1","Grid Card 1","","")}> </SGridPlotCard>
-    
-          
-                <SGridPlotCard rowColSpan={[4,3]} cardProps={CardPropsClass("Linechart1","Grid Card 2","","")}> </SGridPlotCard>
-                <SGridPlotCard rowColSpan={[4,3]} cardProps={CardPropsClass("Linechart2","Grid Card 3","","")}> </SGridPlotCard>
-                <SGridPlotCard rowColSpan={[4,3]} cardProps={CardPropsClass("Linechart3","Grid Card 4","","")}> </SGridPlotCard>
-                <SGridPlotCard rowColSpan={[4,3]} cardProps={CardPropsClass("Linechart4","Grid Card 5","","")}> </SGridPlotCard>
-              </div>
-           
-  
-
-        </main>
-      </InterfaceContextProvider>
-      </>
-    );
+      <ViewCard id="Linechart1" span={[4, 6]} title="Grid Card 2">{" "}</ViewCard>
+      <ViewCard id="Linechart2" span={[4, 6]} title="Grid Card 3">{" "}</ViewCard>
+      <ViewCard id="Linechart3" span={[4, 6]} title="Grid Card 4">{" "}</ViewCard>
+      <ViewCard id="Linechart4" span={[4, 6]} title="Grid Card 5">{" "}</ViewCard>
+    </ViewPageShell>
+  );
 }
 
 function ShowDataSet({ query, locale, t }: { query: string ; locale: string; t: any }) {
@@ -250,38 +181,42 @@ function ShowDataSet({ query, locale, t }: { query: string ; locale: string; t: 
 
 
 function DynamicLineChart({ featureRaw, name }: { featureRaw: string, name: string }) {
-  let c = useInterfaceContext();
+  const c = useInterfaceContext();
   const locale = useLocale();
-  let t = useTranslations("page_trainingDataView.linechart");
 
-
-  let dataSet = new URL("http://blub"+c.curDatasetURL).searchParams.get('relationName');
-  let a3 = c.mapSelectionObj ? c.mapSelectionObj.properties.gu_a3 : 'COL'; 
+  const dataSet = new URL("http://blub"+c.curDatasetURL).searchParams.get('relationName');
+  const a3 = c.mapSelectionObj ? c.mapSelectionObj.properties.gu_a3 : 'COL';
   let feature = featureRaw;
 
   if (!featureRaw.includes("land_use") && !featureRaw.includes("prob_"))
     feature = feature.replace(/_(\d+)/g, "_*");
 
-  if(dataSet === null || feature === null) return (
-  <SGridPlotCard rowColSpan={[4,3]} cardProps={CardPropsClass(featureRaw+"Linechart",name,"","")}> ERROR </SGridPlotCard>);
-
-  let dataURL = apiRoutes.fetchDbData({ relationName: dataSet, feature: feature, filterBy: "iso_a3", filterValue: a3 });
-  const urlParams = new URLSearchParams(dataURL.split('?')[1]);
-  const paramsDict: { [key: string]: string } = {};
-  urlParams.forEach((value, key) => {
-    paramsDict[key] = value;
+  const dataURL = dataSet && feature
+    ? apiRoutes.fetchDbData({
+        relationName: dataSet,
+        feature,
+        filterBy: "iso_a3",
+        filterValue: a3,
+        limit: c.selectedGridcellID === -1 ? 1 : undefined,
+      })
+    : "";
+  const linechartProps = useSpatialFeatureLinechartProps({
+    chartName: `${feature}Linechart`,
+    dataURL,
+    featureRaw,
+    locale,
   });
-  let linechartProps = LinechartProps("Linechart", dataURL , "exampleVar");
 
-  linechartProps.chartName = feature+"Linechart";
-  linechartProps.dataURL = dataURL;
-  linechartProps.locale =  locale;
-  linechartProps.translations = t;
+  if (dataSet === null || feature === null) return (
+    <ViewCard id={featureRaw + "Linechart"} span={[4, 3]} title={name}>
+      ERROR
+    </ViewCard>
+  );
 
   return (
-    <>
-    <SGridPlotCard rowColSpan={[4,3]} cardProps={CardPropsClass(featureRaw+"Linechart", name,"","")}> <LinechartComponent chartProps={linechartProps}/></SGridPlotCard>
-    </>
+    <ViewCard id={featureRaw + "Linechart"} span={[4, 3]} title={name}>
+      <LinechartComponent chartProps={linechartProps} />
+    </ViewCard>
   );
 }
 

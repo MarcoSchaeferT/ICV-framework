@@ -10,6 +10,7 @@ import { X, Upload, FileIcon } from "lucide-react";
 import { Check } from "iconoir-react";
 import { PrintDataLoadingErrors } from '@/app/helpers';
 import { apiRoutes } from '@/app/api_routes';
+import { clearDataCache } from '@/app/hooks/useFetchAndCache';
 import {useLocale, useTranslations} from 'next-intl';
 import { t_richConfig } from '@/app/const_store';
 
@@ -229,6 +230,7 @@ export default function FileUploadForm() {
         }
 
         if (status.error !== "false") {
+          clearDataCache();
           setuploadResponse({ error: (t("feedback.error") + ": " + status.error) });
           setCollectErrors((prev) => [...prev, status.error]);
           return false;
@@ -238,6 +240,7 @@ export default function FileUploadForm() {
         console.log("Progress:", progress);
         setUploadProgress(progress);
         if (progress === 100) {
+          clearDataCache();
           setPhase("complete");
           return true;
         }

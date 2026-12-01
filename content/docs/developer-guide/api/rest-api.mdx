@@ -18,16 +18,16 @@ Endpoint descriptions live under `backend/API_docs` and are attached to Flask ro
 ## Response variants to handle
 
 - `/api/getDataFromDB` returns a common JSON envelope with `relationName`, `header`, `response`, and `error`. The response data varies by task. The multi-column `features` path also reports `rowLimit` and `isTruncated`.
-- In the current route, the multi-column `features` path selects columns and applies its row limit but does not apply `filterBy` or `filterValue`. Do not describe a `features` request as server-filtered.
-- The backend uses `null` for `error` on successful database responses. The current frontend `DatabaseResponse` declaration types it as `string`; check truthiness at the request boundary and reconcile the type when changing this contract.
-- This endpoint returns HTTP 200 for successful results **and many validation or query errors**. Check the envelope's `error` field as well as the HTTP status. Do not infer success from status alone.
-- `responseFormat=map-grid-v1` returns aligned column arrays and metadata instead of row objects. Consumers must keep array positions and latitude/longitude corner pairs together.
+- The multi-column `features` path applies paired `filterBy` and `filterValue` equality filters before its row limit. Unpaired filters or filters for missing columns receive HTTP 400.
+- The backend uses `null` for `error` on successful database responses and a string on errors. Frontend code can use `isDatabaseQueryResponse` and the `DatabaseQueryResponse` union to narrow this endpoint's envelope.
+- This endpoint returns HTTP 200 on success. Invalid query fields return 400, a missing relation 404, an existing empty relation 422, a database connection failure 503, and other query failures 500. Error responses retain the envelope with `response: null`.
+- `responseFormat=map-grid-v2` returns an `application/octet-stream` `ICVGRID2` binary TypedArray frame (`part=geometry`, `values`, or `full`) instead of JSON row objects. Consumers decode the JSON metadata header and aligned `Int32`/`Float32` buffers via `parseBinaryGridFrame`.
 - Upload submission at `/api/setFilesToDB` returns an upload ID for background processing. Poll `/api/uploadStatus?id=...` for progress and error state; a missing ID is HTTP 400.
 - `GET /api/getDataFromDB` only queries existing relations. To build or refresh RKI state data, submit a JSON body to `POST /api/processData/aggregateRKI`, then read the derived relation. `POST /api/processData/assignCountries` is the other database-processing command. GET on either command path returns HTTP 405.
 
 See `backend/API_docs/get_data_from_db.yml`, `backend/API_docs/process_aggregate_rki.yml`, `backend/API_docs/process_assign_countries.yml`, `backend/API_docs/set_files_to_db.yml`, and `backend/API_docs/get_upload_status.yml` for field-level details. For a frontend consumer, use [Usage examples](../usage-examples#fetch-typed-dataset-rows) and narrow the task-dependent `response` value at the boundary.
 
-For the end-to-end behavior behind these fields, follow [Backend query flow](../backend-query-flow) and [CSV upload flow](../backend-upload-flow). The hidden-relation list on `/api/getListOfRelationsDB` is a discovery filter, not authorization. `manageDB` has its own protected-relation set.
+For the end-to-end behavior behind these fields, follow [Backend query flow](../backend-query-flow) and [CSV upload flow](../backend-upload-flow). The hidden-relation list on `/api/getListOfRelationsDB` is a discovery filter, not authorization. Private upload staging relations are also excluded from discovery and protected from deletion through `manageDB`.
 
 `/health` returns a fixed liveness response; it does not verify PostgreSQL or Redis. The former `/api/db` development diagnostic has been removed.
 
@@ -44,7 +44,7 @@ When changing an endpoint:
 
 ## Conventions
 
-- Report the status codes actually returned, including existing HTTP 200 error envelopes; do not claim all validation errors use 4xx until the implementation does.
+- Report the status codes actually returned and keep error envelopes consistent with their HTTP status.
 - Keep response shapes stable and document nullable or task-dependent fields.
 - Validate relation names, column names, URLs, and user-provided filters.
 - Bind SQL values and compose dynamic identifiers with `psycopg.sql.Identifier`.

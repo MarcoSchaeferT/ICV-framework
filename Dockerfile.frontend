@@ -1,7 +1,7 @@
 # =============================================================================
 # STAGE 1: Base image
 # =============================================================================
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 
 # Labels (OCI standard)
 LABEL org.opencontainers.image.title="icv-frontend"
@@ -10,9 +10,9 @@ LABEL org.opencontainers.image.version="latest"
 LABEL org.opencontainers.image.source="https://github.com/MarcoSchaeferT/ICV-framework"
 
 # =============================================================================
-# STAGE 2: Install dependencies
+# STAGE 2: Install dependencies (runs natively on $BUILDPLATFORM)
 # =============================================================================
-FROM base AS deps
+FROM --platform=$BUILDPLATFORM node:26-alpine AS deps
 
 # libc6-compat needed for some native Node modules on Alpine
 RUN apk add --no-cache libc6-compat
@@ -35,9 +35,9 @@ RUN \
   fi
 
 # =============================================================================
-# STAGE 3: Build the application
+# STAGE 3: Build the application (runs natively on $BUILDPLATFORM)
 # =============================================================================
-FROM base AS builder
+FROM --platform=$BUILDPLATFORM node:26-alpine AS builder
 
 # python3 + py3-yaml needed by `npm run docs:api:python` during the build
 RUN apk add --no-cache python3 py3-yaml
@@ -82,6 +82,25 @@ RUN \
   npx next build; \
   fi
 
+# When cross-building (e.g. linux/arm64 on an amd64 runner), replace the
+# host-arch sharp native binaries in standalone output with target-arch ones
+# without running QEMU emulation.
+ARG BUILDARCH
+ARG TARGETARCH
+RUN if [ "$BUILDARCH" != "$TARGETARCH" ] && [ -d /app/.next/standalone/node_modules/sharp ]; then \
+  case "$TARGETARCH" in \
+  amd64) SHARP_CPU=x64 ;; \
+  arm64) SHARP_CPU=arm64 ;; \
+  *) echo "Unsupported TARGETARCH for sharp: $TARGETARCH" >&2; exit 1 ;; \
+  esac; \
+  SHARP_VERSION="$(node -p "require('/app/.next/standalone/node_modules/sharp/package.json').version")"; \
+  mkdir -p /tmp/sharp-target && \
+  npm --prefix /tmp/sharp-target install --no-save --no-package-lock --os=linux --libc=musl --cpu="$SHARP_CPU" "sharp@${SHARP_VERSION}" && \
+  rm -rf /app/.next/standalone/node_modules/@img/sharp-* && \
+  cp -R /tmp/sharp-target/node_modules/@img/sharp-* /app/.next/standalone/node_modules/@img/ && \
+  rm -rf /tmp/sharp-target; \
+  fi
+
 # =============================================================================
 # STAGE 4: Production runner (minimal image)
 # =============================================================================
@@ -101,7 +120,7 @@ RUN addgroup --system --gid 1001 nodejs && \
   adduser --system --uid 1001 nextjs
 
 # Copy public assets
-COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 
 # Create .next directory with correct permissions
 RUN mkdir .next && chown nextjs:nodejs .next
@@ -120,6 +139,9 @@ USER nextjs
 
 # Expose port
 EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -Y off -q -O /dev/null http://127.0.0.1:3000/api/appConfig || exit 1
 
 # Start the server
 CMD ["node", "--require", "./server-timeouts.cjs", "server.js"]

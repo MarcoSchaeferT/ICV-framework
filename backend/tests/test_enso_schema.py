@@ -84,19 +84,20 @@ class EnsoSchemaTests(unittest.TestCase):
                 forecast["dimension"],
                 forecast["availability"],
             ),
-            ("float", "%", 1),
+            ("float", "%", True),
         )
+        self.assertIs(forecast["availability"], True)
         self.assertIn("August 2026", forecast["description"])
 
         reference_std = enso_column_metadata(
             "Referenz_Jan_2000-2025_(std)", "de"
         )
-        self.assertEqual(reference_std["availability"], 0)
+        self.assertIs(reference_std["availability"], False)
         self.assertIn("Standardabweichung", reference_std["description"])
 
         precipitation = enso_column_metadata("tp_fc_2027_01", "en")
         self.assertEqual(precipitation["dimension"], "m/day")
-        self.assertEqual(precipitation["availability"], 0)
+        self.assertIs(precipitation["availability"], False)
 
     def test_sql_type_override_only_applies_to_enso_columns(self):
         with patch.object(
@@ -270,18 +271,22 @@ class EnsoColumnMetadataTests(unittest.TestCase):
             )
 
         for datatype, dimension, _description, availability in rows_by_column["forecast___aug_2026"]:
-            self.assertEqual((datatype, dimension, availability), ("float", "%", 1))
+            self.assertEqual((datatype, dimension), ("float", "%"))
+            self.assertIs(availability, True)
         for datatype, dimension, _description, availability in rows_by_column["referenz___jan_2000_2025_(std)"]:
-            self.assertEqual((datatype, dimension, availability), ("float", "%", 0))
+            self.assertEqual((datatype, dimension), ("float", "%"))
+            self.assertIs(availability, False)
         for datatype, dimension, description, availability in rows_by_column["t2m_ref_01_mean"]:
             self.assertEqual(datatype, "float")
             self.assertEqual(dimension, "°C")
             self.assertTrue(description)
-            self.assertEqual(availability, 0)
+            self.assertIs(availability, False)
         for datatype, dimension, description, availability in rows_by_column["forecast_date"]:
-            self.assertEqual((datatype, dimension, description, availability), ("date", "", "", 0))
+            self.assertEqual((datatype, dimension, description), ("date", "", ""))
+            self.assertIs(availability, False)
         for datatype, dimension, description, availability in rows_by_column["external_reference"]:
-            self.assertEqual((datatype, dimension, description, availability), ("float", "", "", 0))
+            self.assertEqual((datatype, dimension, description), ("float", "", ""))
+            self.assertIs(availability, False)
 
     def test_partial_metadata_updates_do_not_delete_other_columns(self):
         inserted_rows = []

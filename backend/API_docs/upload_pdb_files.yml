@@ -1,0 +1,75 @@
+tags:
+  - Molecular Structures Endpoints
+summary: Upload PDB structure files or flat ZIP archives to PostgreSQL
+description: >-
+  Streams one or more `.pdb`, `.ent`, or `.zip` files into an upload-specific
+  temporary directory and returns an `upload_id` after scheduling background
+  parsing and database ingestion. For `.zip` archives, all top-level `.pdb` and
+  `.ent` files (without subfolders) are extracted and imported individually.
+  Poll `/api/uploadStatus?id=<upload_id>` for progress and processing errors.
+  Each PDB file is parsed for `HEADER`, `TITLE`, 1D amino-acid `sequence`
+  (`SEQRES` with `ATOM` C-alpha fallback), per-chain summaries, `residue_count`,
+  and `atom_count`, then stored in `pdb_structures.pdb_content` (`TEXT`,
+  compressed via PostgreSQL TOAST). Uploading a file with an existing `filename`
+  updates that row in place (`ON CONFLICT (filename) DO UPDATE`).
+consumes:
+  - multipart/form-data
+parameters:
+  - name: files
+    in: formData
+    description: One or more `.pdb`, `.ent`, or flat `.zip` files containing PDB structures.
+    required: true
+    type: file
+    collectionFormat: multi
+    example: peptides_batch.zip
+responses:
+  200:
+    description: PDB files saved and background ingestion started
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            SUCCESS:
+              type: string
+              example: "PDB upload started"
+            upload_id:
+              type: string
+              description: ID to poll via /api/uploadStatus for progress and errors.
+              example: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+            file_paths:
+              type: array
+              items:
+                type: string
+              description: Temporary work paths, removed after background processing.
+              example: ["/data/uploads/3fa85f64-5717-4562-b3fc-2c963f66afa6/peptide_01.pdb"]
+            entry_exists:
+              type: boolean
+              description: True when at least one uploaded PDB filename (directly or inside a ZIP) already existed in pdb_structures and will be updated.
+              example: false
+            existing_files:
+              type: array
+              items:
+                type: string
+              description: Deduplicated list of uploaded PDB filenames that already existed in pdb_structures and will be overwritten.
+              example: ["peptide_01.pdb"]
+  400:
+    description: Bad request - no files provided or unsupported file extension
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              example: "Unsupported file format 'data.csv'. Only .pdb and .ent files are allowed."
+  500:
+    description: Error finalizing a streamed upload file before background processing starts
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+

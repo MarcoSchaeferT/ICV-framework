@@ -1,0 +1,294 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: ViewPageShellProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Props accepted by [ViewPageShell](../variables/ViewPageShell).
+
+## Example
+
+```tsx
+import { ViewCard, type ViewPageShellProps } from "@/framework";
+
+const shellProps: ViewPageShellProps = {
+  heading: "Suitable Mosquito Habitats",
+  viewportHeightVh: 110,
+  children: (
+    <ViewCard id="habitat-overview" span={[9, 24]} title="Global Habitat Suitability">
+      <div id="habitat-map" />
+    </ViewCard>
+  ),
+};
+```
+
+## Extends
+
+- [`SwapyGridProps`](SwapyGridProps)
+- `Omit`\<[`InterfaceContextProviderProps`](InterfaceContextProviderProps), `"children"`\>
+
+## Properties
+
+### initialSelectedGridcellID?
+
+> `optional` **initialSelectedGridcellID?**: `number`
+
+Optional initial spatial grid key for showcases with a meaningful default cell.
+
+#### Default Value
+
+```ts
+-1
+```
+
+#### Inherited from
+
+[`InterfaceContextProviderProps`](InterfaceContextProviderProps).[`initialSelectedGridcellID`](InterfaceContextProviderProps#initialselectedgridcellid)
+
+***
+
+### initialDbRowIDOfSelectedGridcell?
+
+> `optional` **initialDbRowIDOfSelectedGridcell?**: `number`
+
+Optional initial database row ID corresponding to the selected spatial cell.
+
+#### Default Value
+
+```ts
+200509
+```
+
+#### Inherited from
+
+[`InterfaceContextProviderProps`](InterfaceContextProviderProps).[`initialDbRowIDOfSelectedGridcell`](InterfaceContextProviderProps#initialdbrowidofselectedgridcell)
+
+***
+
+### children
+
+> **children**: `ReactNode`
+
+Grid cards ([ViewCard](../variables/ViewCard)) rendered inside the layout.
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`children`](SwapyGridProps#children)
+
+***
+
+### cols?
+
+> `optional` **cols?**: `number`
+
+Number of grid columns when `autoFit` is `false`.
+
+#### Default Value
+
+```ts
+24
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`cols`](SwapyGridProps#cols)
+
+***
+
+### minCardWidth?
+
+> `optional` **minCardWidth?**: `number`
+
+Minimum card width in pixels before cards automatically reflow onto additional rows.
+Applies to both proportional (`cols`) layouts and `autoFit` grids. Set to `0` to disable reflow.
+
+#### Default Value
+
+```ts
+380
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`minCardWidth`](SwapyGridProps#mincardwidth)
+
+***
+
+### autoFit?
+
+> `optional` **autoFit?**: `boolean`
+
+When `true`, uses CSS Grid `repeat(auto-fit, minmax(min(100%, minCardWidth), 1fr))`
+for equal-width card decks (such as `span={[9, 1]}`). When `false`, preserves the
+proportional `cols` grid while widening cards that would drop below `minCardWidth`.
+
+#### Default Value
+
+```ts
+false
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`autoFit`](SwapyGridProps#autofit)
+
+***
+
+### viewportHeightVh?
+
+> `optional` **viewportHeightVh?**: `number`
+
+Total grid viewport height in `vh` units before subtracting navbar and gap offsets.
+
+#### Default Value
+
+```ts
+120
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`viewportHeightVh`](SwapyGridProps#viewportheightvh)
+
+***
+
+### swapyEnabled?
+
+> `optional` **swapyEnabled?**: `boolean`
+
+Whether Swapy drag-and-drop slot swapping is enabled.
+
+#### Default Value
+
+```ts
+true
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`swapyEnabled`](SwapyGridProps#swapyenabled)
+
+***
+
+### swapMode?
+
+> `optional` **swapMode?**: `"drop"` \| `"hover"`
+
+Swapy interaction trigger mode.
+
+#### Default Value
+
+```ts
+"hover"
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`swapMode`](SwapyGridProps#swapmode)
+
+***
+
+### swapAnimation?
+
+> `optional` **swapAnimation?**: `"none"` \| `"spring"` \| `"dynamic"`
+
+Swapy animation preset.
+
+#### Default Value
+
+```ts
+"dynamic"
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`swapAnimation`](SwapyGridProps#swapanimation)
+
+***
+
+### sidebarPageId?
+
+> `optional` **sidebarPageId?**: `string`
+
+Optional page identifier that mounts a collapsible `SidebarRight` chart registry
+inside the shared Swapy drag-and-drop container.
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`sidebarPageId`](SwapyGridProps#sidebarpageid)
+
+***
+
+### sidebarDefaultOpen?
+
+> `optional` **sidebarDefaultOpen?**: `boolean`
+
+Initial open state of the right sidebar when `sidebarPageId` is provided.
+
+#### Default Value
+
+```ts
+true
+```
+
+#### Inherited from
+
+[`SwapyGridProps`](SwapyGridProps).[`sidebarDefaultOpen`](SwapyGridProps#sidebardefaultopen)
+
+***
+
+### heading?
+
+> `optional` **heading?**: `ReactNode`
+
+Optional introductory heading displayed in the collapsible top info banner.
+
+***
+
+### infoMdx?
+
+> `optional` **infoMdx?**: `FC`\<\{ \}\>
+
+Optional compiled MDX component rendered in the collapsible top info banner.
+
+***
+
+### providers?
+
+> `optional` **providers?**: `ComponentType`\<\{ `children`: `ReactNode`; \}\>[]
+
+Optional list of additional context providers mounted inside `InterfaceContextProvider`
+(for example, showcase-specific data providers).
+
+***
+
+### disableGrid?
+
+> `optional` **disableGrid?**: `boolean`
+
+When `true`, renders `children` directly inside the context providers without wrapping them
+in an automatic [SwapyGrid](../variables/SwapyGrid), allowing custom intermediate providers or containers.
+
+#### Default Value
+
+```ts
+false
+```
+
+***
+
+### disableMainInfo?
+
+> `optional` **disableMainInfo?**: `boolean`
+
+When `true`, omits the collapsible top `ViewMainInfoComponent` banner even when
+`heading` or `infoMdx` are provided.
+
+#### Default Value
+
+```ts
+false
+```

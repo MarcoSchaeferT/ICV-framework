@@ -1,19 +1,14 @@
 
 "use client";
 
-import React, { useRef, useEffect } from 'react'
+import React from 'react'
 import {apiRoutes } from "@/app/api_routes";
-import { InterfaceContextProvider, useInterfaceContext } from '@/components/contexts/InterfaceContext';
-import SGridPlotCard from '@/components/layout/SwapyGridPlotCard';
-import { CardPropsClass } from '@/components/layout/CardWrapper';
+import { ViewPageShell, ViewCard } from '@/components/layout/ViewComposition';
 import LeafD3MapLayerComponent, {LeafD3MapLayerProps}  from '@/components/plots/maps/LeafD3Map';
-import { createSwapy, Swapy } from 'swapy';
 import { MDXContentProvider } from '@messages/markdown/MDXContentProvider';
-import {ViewMainInfoComponent} from '@/components/ViewPageMainInfo';
 import { Locale, useLocale, useTranslations } from "next-intl";
 import { t_richConfig } from "@/app/const_store";
-import { useUIContext } from '@/components/contexts/UIContext';
-import { availableColorMapsNames } from '@/components/plots/maps/constants';
+import { availableColorMapsNames } from '@/components/plots/colorMaps';
 
 const isSWAPY = true;
 
@@ -23,9 +18,6 @@ export default function Home() {
 const t = useTranslations("page_predictionView");
 const locale = useLocale() as Locale;
 let MDX = MDXContentProvider[locale];
-
- const UI_contextT = useUIContext();
- const layoutSizes = UI_contextT.layoutDims;
 
   // set up the map props
   let worldMapProsp = LeafD3MapLayerProps();
@@ -107,74 +99,31 @@ let MDX = MDXContentProvider[locale];
   };
 
 
-  let mainInfoHeading = t.rich('mainInfo.heading', {...t_richConfig}) || '';
-  let mainInfoContent = t.rich('mainInfo.content', {...t_richConfig}) || '';
+  const overviewHeading = t.rich('headingOverview', {...t_richConfig})?.toString() || '';
+  const detailHeading = t.rich('headingDetailView', {...t_richConfig})?.toString() || '';
 
-  // intitialize data table context
-  useInterfaceContext();
-
-  // set up swapy (client side only)
-  const swapyRef = useRef<Swapy | null>(null)
-  const swapContainerRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const container =swapContainerRef.current;
-    console.log("container", container)
-    if(isSWAPY && container) {
-      swapyRef.current = createSwapy(container,{
-        animation: 'dynamic', // dynamic or spring or none
-        manualSwap: false,
-        swapMode: 'hover', //'hover' | 'drop';;
-        autoScrollOnDrag: true,
-        // dragAxis: 'x',
-        // dragOnHold: true
-      })
-      swapyRef.current?.enable(isSWAPY)
-
-      return () => {
-        // Destroy the swapy instance on component destroy
-        swapyRef.current?.destroy()
-      }
-    };
-  }, []);
-  const footer: React.FC = () => (
-    "Hello Test"
-   
-  );
-
-    let d3MapCardProps_overview = CardPropsClass(
-      t.rich('headingOverview', {...t_richConfig})?.toString() || '',
-      t.rich('headingOverview', {...t_richConfig})?.toString() || '',"","");
-      d3MapCardProps_overview.infoCard = {content: MDX.pages.PredictionView.overview.Info, footer: undefined};
-      d3MapCardProps_overview.infoCardInteraction = {content: MDX.pages.PredictionView.overview.Interaction, footer: undefined};
-
-      let d3MapCardProps_overview2 = CardPropsClass(
-      t.rich('headingDetailView', {...t_richConfig})?.toString() || '',
-      t.rich('headingDetailView', {...t_richConfig})?.toString() || '',"","");
-      d3MapCardProps_overview2.infoCard = {content: MDX.pages.PredictionView.detailView.Info, footer: undefined};
-      d3MapCardProps_overview2.infoCardInteraction = {content: MDX.pages.PredictionView.detailView.Interaction, footer: undefined};
-    
-     // build the page
-    return (
-    <>
-      <main className="flex max-h-fit flex-col items-center justify-between " style={{paddingTop: layoutSizes.gapSize}}>
-      <InterfaceContextProvider>
-        {/*** START: grid layout ***/}
-        <div ref={swapContainerRef} className={`grid grid-cols-6 w-full`} style={{
-              gridTemplateRows: `repeat(auto-fill, minmax(${layoutSizes.rowSpanSize}vh, ${layoutSizes.rowSpanSize}vh))`,
-              gap: `${layoutSizes.gapSize}px`,
-              height: `calc(110vh - ${layoutSizes.topNavbarHeight}px - ${layoutSizes.gapSize}px)`,
-             paddingRight: `${layoutSizes.gapSize}px`,
-             paddingLeft: `${layoutSizes.gapSize}px`,
-
-        
-            }}>
-          {/*** Grid Cells ***/}
-          <SGridPlotCard rowColSpan={[9,6]}  cardProps={d3MapCardProps_overview}><LeafD3MapLayerComponent props={worldMapProsp}/></SGridPlotCard>
-           <SGridPlotCard rowColSpan={[9,1]}  cardProps={d3MapCardProps_overview2}><LeafD3MapLayerComponent props={worldMapProsp2}/></SGridPlotCard>
-        </div>
-      </InterfaceContextProvider>
-      </main>
-    </>
+  return (
+    <ViewPageShell
+      viewportHeightVh={110}
+      swapyEnabled={isSWAPY}
+    >
+      <ViewCard
+        id={overviewHeading}
+        span={[9, 24]}
+        title={overviewHeading}
+        infoMdx={MDX.pages.PredictionView.overview}
+      >
+        <LeafD3MapLayerComponent props={worldMapProsp} />
+      </ViewCard>
+      <ViewCard
+        id={detailHeading}
+        span={[9, 4]}
+        title={detailHeading}
+        infoMdx={MDX.pages.PredictionView.detailView}
+      >
+        <LeafD3MapLayerComponent props={worldMapProsp2} />
+      </ViewCard>
+    </ViewPageShell>
   );
 }
 

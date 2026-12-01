@@ -14,7 +14,7 @@ Represents an individual 2D geographical grid cell extracted from raw SQL spatia
 ## See
 
  - [useGridDataParser](../functions/useGridDataParser) for ingesting raw SQL payloads into `VisDataT`.
- - [useWebGLGridLayer](../functions/useWebGLGridLayer) for GPU rendering consuming `VisDataT`.
+ - [useDeckGridLayer](../functions/useDeckGridLayer) for deck.gl (and Canvas 2D fallback) rendering consuming `VisDataT`.
 
 ## Example
 
@@ -42,7 +42,7 @@ Optional polygon boundary as `[latitude, longitude]` pairs.
 
 > `optional` **topLeft?**: \[`number`, `number`\]
 
-Compact north-west cell anchor used by map-grid-v1 responses.
+North-west cell anchor computed from WKT grid cells.
 
 ***
 
@@ -50,7 +50,7 @@ Compact north-west cell anchor used by map-grid-v1 responses.
 
 > `optional` **bounds?**: \[`number`, `number`, `number`, `number`\]
 
-Exact `[north, south, west, east]` bounds for projection-aware compact grids.
+Exact `[north, south, west, east]` bounds for projection-aware grid cells.
 
 ***
 

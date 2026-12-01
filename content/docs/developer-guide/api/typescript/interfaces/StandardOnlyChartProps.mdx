@@ -1,0 +1,62 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: StandardOnlyChartProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Mode-specific props for standard (direct `data` or `isDummyMode`) cartesian/categorical charts.
+
+## Extended by
+
+- [`StandardCartesianChartProps`](StandardCartesianChartProps)
+- [`BarchartProps`](BarchartProps)
+- [`LinechartProps`](LinechartProps)
+
+## Properties
+
+### data?
+
+> `optional` **data?**: [`ChartPoint`](ChartPoint)[]
+
+Externally prepared chart points.
+
+***
+
+### isDummyMode?
+
+> `optional` **isDummyMode?**: `boolean`
+
+Renders built-in demonstration records.
+
+#### Default Value
+
+```ts
+false
+```
+
+***
+
+### isLoading?
+
+> `optional` **isLoading?**: `boolean`
+
+Direct data-loading state forwarded from external fetch wrappers inside `interaction.tsx`.
+
+***
+
+### errorMessage?
+
+> `optional` **errorMessage?**: `string`
+
+Error from an external data or metadata request.
+
+***
+
+### featureDescription?
+
+> `optional` **featureDescription?**: `string`
+
+Optional metric description displayed in tooltips when using external `data`.

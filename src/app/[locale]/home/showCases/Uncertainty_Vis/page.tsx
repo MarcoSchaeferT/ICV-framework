@@ -1,19 +1,14 @@
 
 "use client";
 
-import React, { useRef, useEffect } from 'react'
+import React from 'react'
 import {apiRoutes } from "@/app/api_routes";
-import { InterfaceContextProvider } from '@/components/contexts/InterfaceContext';
-import SGridPlotCard from '@/components/layout/SwapyGridPlotCard';
-import { CardPropsClass } from '@/components/layout/CardWrapper';
+import { ViewPageShell, ViewCard } from '@/components/layout/ViewComposition';
 import LeafD3MapLayerComponent, {LeafD3MapLayerProps}  from '@/components/plots/maps/LeafD3Map';
-import { createSwapy, Swapy } from 'swapy';
 import { MDXContentProvider } from '@messages/markdown/MDXContentProvider';
-import {ViewMainInfoComponent} from '@/components/ViewPageMainInfo';
 import { Locale, useLocale, useTranslations } from "next-intl";
 import { t_richConfig } from "@/app/const_store";
-import { useUIContext } from '@/components/contexts/UIContext';
-import { availableColorMapsNames } from '@/components/plots/maps/constants';
+import { availableColorMapsNames } from '@/components/plots/colorMaps';
 import { UncertaintyChart, UncertaintyDataProvider } from './UncertaintyCharts';
 
 const isSWAPY = true;
@@ -36,9 +31,6 @@ export default function Home() {
 const t = useTranslations("page_home.ShowCases.page_Uncertainty_Vis");
 const locale = useLocale() as Locale;
 let MDX = MDXContentProvider[locale];
-
- const UI_contextT = useUIContext();
- const layoutSizes = UI_contextT.layoutDims;
 
   // set up the map props
   let worldMapProsp = LeafD3MapLayerProps();
@@ -95,78 +87,39 @@ let MDX = MDXContentProvider[locale];
     return fallback;
   };
 
-  let generalCardPorps = CardPropsClass("xai_1", getTranslation('temporalUncertaintyPlot', 'Temporal Uncertainty'), "","")
-  let generalCardPorps2 = CardPropsClass("xai_2", getTranslation('calibrationPlot', 'Probabilistic Calibration Plot'), "","")
-
   let mainInfoHeading = getTranslation('mainInfo.heading', 'Uncertainty Visualization');
+  const overviewMapTitle = getTranslation('coefficientMap', 'Global Coefficient of Variation Map');
 
-  // set up swapy (client side only)
-  const swapyRef = useRef<Swapy | null>(null)
-  const swapContainerRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const container =swapContainerRef.current;
-    console.log("container", container)
-    if(isSWAPY && container) {
-      swapyRef.current = createSwapy(container,{
-        animation: 'dynamic', // dynamic or spring or none
-        manualSwap: false,
-        swapMode: 'hover', //'hover' | 'drop';;
-        autoScrollOnDrag: true,
-        // dragAxis: 'x',
-        // dragOnHold: true
-      })
-      swapyRef.current?.enable(isSWAPY)
-
-      return () => {
-        // Destroy the swapy instance on component destroy
-        swapyRef.current?.destroy()
-      }
-    };
-  }, []);
-  const footer: React.FC = () => (
-    "Hello Test"
-   
-  );
-
-
-    let d3MapCardProps_overview = CardPropsClass(
-      getTranslation('coefficientMap', 'Global Coefficient of Variation Map'),
-      getTranslation('coefficientMap', 'Global Coefficient of Variation Map'),"","");
-      d3MapCardProps_overview.infoCard = {content: MDX.pages.ShowCases.UncertaintyMap};
-
-    
-     // build the page
-    return (
-    <>
-   
-      <main className="flex max-h-fit flex-col items-center justify-between " style={{paddingTop: layoutSizes.gapSize}}>
-      <InterfaceContextProvider>
-         <ViewMainInfoComponent heading={mainInfoHeading} mdxContent={MDX.pages.ShowCases.Uncertainty_Vis} />
-         <UncertaintyDataProvider>
-        {/*** START: grid layout ***/}
-        <div ref={swapContainerRef} className={`grid grid-cols-6 w-full`} style={{
-              gridTemplateRows: `repeat(auto-fill, minmax(${layoutSizes.rowSpanSize}vh, ${layoutSizes.rowSpanSize}vh))`,
-              gap: `${layoutSizes.gapSize}px`,
-              height: `calc(120vh - ${layoutSizes.topNavbarHeight}px - ${layoutSizes.gapSize}px)`,
-             paddingRight: `${layoutSizes.gapSize}px`,
-             paddingLeft: `${layoutSizes.gapSize}px`,
-
-        
-            }}>
-          {/*** Grid Cells ***/}
-            
-            
-             <SGridPlotCard rowColSpan={[4,3]}  cardProps={generalCardPorps}>
-               <UncertaintyChart kind="temporal" />
-             </SGridPlotCard>
-             <SGridPlotCard rowColSpan={[4,3]}  cardProps={generalCardPorps2}>
-                <UncertaintyChart kind="calibration" />
-             </SGridPlotCard>
-            <SGridPlotCard rowColSpan={[5,6]}  cardProps={d3MapCardProps_overview}><LeafD3MapLayerComponent props={worldMapProsp}/></SGridPlotCard>
-        </div>
-         </UncertaintyDataProvider>
-      </InterfaceContextProvider>
-      </main>
-    </>
+  return (
+    <ViewPageShell
+      heading={mainInfoHeading}
+      infoMdx={MDX.pages.ShowCases.Uncertainty_Vis}
+      providers={[UncertaintyDataProvider]}
+      viewportHeightVh={120}
+      swapyEnabled={isSWAPY}
+    >
+      <ViewCard
+        id="xai_1"
+        span={[4, 12]}
+        title={getTranslation('temporalUncertaintyPlot', 'Temporal Uncertainty')}
+      >
+        <UncertaintyChart kind="temporal" />
+      </ViewCard>
+      <ViewCard
+        id="xai_2"
+        span={[4, 12]}
+        title={getTranslation('calibrationPlot', 'Probabilistic Calibration Plot')}
+      >
+        <UncertaintyChart kind="calibration" />
+      </ViewCard>
+      <ViewCard
+        id={overviewMapTitle}
+        span={[5, 24]}
+        title={overviewMapTitle}
+        infoMdx={MDX.pages.ShowCases.UncertaintyMap}
+      >
+        <LeafD3MapLayerComponent props={worldMapProsp} />
+      </ViewCard>
+    </ViewPageShell>
   );
 }

@@ -1,0 +1,71 @@
+tags:
+  - Molecular Structures Endpoints
+summary: Retrieve stored score matrix CSV for a PDB structure
+description: >-
+  Returns the stored per-residue score matrix CSV text (`score_matrix`) and
+  presence flag (`has_score_matrix`) for a stored structure identified by exact
+  `filename` or `structure_name`.
+parameters:
+  - name: identifier
+    in: path
+    required: true
+    description: Exact `filename` (e.g. `1crn.pdb`) or `structure_name` (e.g. `1crn`).
+    schema:
+      type: string
+      example: "1crn.pdb"
+responses:
+  200:
+    description: Stored score matrix metadata and UTF-8 CSV payload (or `null` when absent)
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            filename:
+              type: string
+              example: "1crn.pdb"
+            has_score_matrix:
+              type: boolean
+              example: true
+            score_matrix:
+              type: string
+              nullable: true
+              example: "residue,score\n1,0.42\n"
+  400:
+    description: Missing or blank PDB identifier
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              example: "Missing PDB identifier"
+  404:
+    description: PDB structure not found
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              example: "PDB structure '1crn.pdb' not found"
+  500:
+    description: Database error while fetching PDB score matrix
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+  503:
+    description: Database unavailable while fetching PDB score matrix
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string

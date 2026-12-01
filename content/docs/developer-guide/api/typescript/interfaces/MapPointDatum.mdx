@@ -1,0 +1,70 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: MapPointDatum
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Point/circle overlay datum rendered via `ScatterplotLayer` or Canvas 2D fallback.
+
+## Properties
+
+### lat
+
+> **lat**: `number`
+
+***
+
+### lng
+
+> **lng**: `number`
+
+***
+
+### radiusPx
+
+> **radiusPx**: `number`
+
+Outer circle radius in CSS pixels.
+
+***
+
+### fillColor
+
+> **fillColor**: [`ColorRGBA`](../type-aliases/ColorRGBA)
+
+Outer circle fill color.
+
+***
+
+### strokeColor?
+
+> `optional` **strokeColor?**: [`ColorRGBA`](../type-aliases/ColorRGBA)
+
+Optional outer circle stroke color.
+
+***
+
+### strokeWidth?
+
+> `optional` **strokeWidth?**: `number`
+
+Optional outer circle stroke width in CSS pixels.
+
+***
+
+### interactive?
+
+> `optional` **interactive?**: `boolean`
+
+Whether this point participates in pointer hit-testing (defaults to `true` when `payload` is defined, `false` otherwise).
+
+***
+
+### payload?
+
+> `optional` **payload?**: `unknown`
+
+Optional opaque payload forwarded to point-click callbacks.

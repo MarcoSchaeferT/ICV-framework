@@ -4,21 +4,34 @@ import { Link, type Locale } from "@/i18n/routing"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Bug, Lightbulb, ExternalLink, InfoIcon } from 'lucide-react'
 import {GitHubIcon} from "@messages/reactIcons"
 import {useRef, useEffect, useState } from "react"
 import {useLocale, useTranslations} from 'next-intl';
 import { t_richConfig, layoutSizes } from '@/app/const_store';
 import { apiRoutes } from "@/app/api_routes";
-import validator from "validator";
+import isEmail from "validator/es/lib/isEmail";
+import isLength from "validator/es/lib/isLength";
 import { Progress } from "@/components/ui/progress"
 import {MdxLayoutAbout} from '@/mdx-layout'
 import {MDXContentProvider} from '@messages/markdown/MDXContentProvider'
 import { version } from '../../../../package.json'
+
+function isValidName(value: string) {
+  return value.length === 0 || isLength(value, { min: 3, max: 30 });
+}
+
+function isValidEmail(value: string) {
+  return value.length === 0 || isEmail(value);
+}
+
+function isValidMessage(value: string) {
+  return isLength(value, { min: 10, max: 1500 });
+}
 
 
 /** Returns the localized project description, credits, and feedback surface. */
@@ -27,7 +40,6 @@ export default function Component() {
   // States
   const [contactType, setContactType] = useState("feature");
   const [isHighlighted, setIsHighlighted] = useState(false);
-  const [isUpdate, setIsUpdate] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [response, setResponse] = useState<string>("");
   const [isValidObj, setIsValidObj] = useState<{ [key: string]: boolean }>({});
@@ -70,9 +82,9 @@ export default function Component() {
       const newIsValidObj = { ...isValidObj };
 
       // Validate 
-      newIsValidObj.email = emailElem && emailElem.value.length > 0 ? validator.isEmail(emailElem.value) : true;
-      newIsValidObj.name = nameElem && nameElem?.value.length > 0 ? validator.isLength(nameElem.value, { min: 3, max: 30 }) : true;
-      newIsValidObj.message = textareaElem ? validator.isLength(textareaElem.value, { min: 10, max: 1500 }) : true;
+      newIsValidObj.email = isValidEmail(emailElem?.value ?? "");
+      newIsValidObj.name = isValidName(nameElem?.value ?? "");
+      newIsValidObj.message = isValidMessage(textareaElem?.value ?? "");
       setIsValidObj(newIsValidObj);
 
 
@@ -96,6 +108,7 @@ export default function Component() {
               if (emailElem) emailElem.value = "";
               if (textareaRef.current) textareaRef.current.value = "";
               setContactType("feature");
+              setIsValidObj({});
               setIsHighlighted(false);
               setIsError(false);
               setIsSuccess(true);
@@ -114,9 +127,10 @@ export default function Component() {
           });
 
       } else {
-        setIsError(true);
-        setIsSuccess(true);
-        setIsUpdate(prev => !prev);
+        setIsSuccess(false);
+        if (!newIsValidObj.name) nameElem?.focus();
+        else if (!newIsValidObj.email) emailElem?.focus();
+        else textareaElem?.focus();
       }
     }
 
@@ -250,55 +264,88 @@ export default function Component() {
               </p>
             </CardHeader>
             <CardContent>
-              <form className="space-y-6" onSubmit={handleSubmit}>
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name"> {t_feedback.rich('InputName',{...t_richConfig,})}
-                       <p className="text-xs text-gray-400 text-muted-foreground">
-                      (optional)
-                    </p>
-                    </Label>
-                    <Input id="name" ref={nameRef} placeholder={t_feedback('InputNamePlaceholder')} onChange={() => setIsValidObj(prev => ({...prev, name: true}))} />
-                     {isValidObj.name === false && <p className="text-red-600 text-xs">{t_feedback.rich('InputNameError',{...t_richConfig,})}</p>}
-                  </div>
-                  <div className="space-y-2">
-                   <Label htmlFor="email"> {t_feedback.rich('InputEmail',{...t_richConfig,})}
-                    <p className="text-xs text-gray-400 text-muted-foreground">
-                      (optional)
-                    </p>
-                  </Label>
-                    <Input id="email" ref={emailRef} type="test" placeholder={t_feedback('InputEmailPlaceholder')} onChange={() => setIsValidObj(prev => ({...prev, email: true}))} />
-                     {isValidObj.email === false && <p className="text-red-600 text-xs">{t_feedback.rich('InputEmailError',{...t_richConfig,})}</p>}
-                  </div>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="feedback-type">{t_feedback.rich('FeedbackType',{...t_richConfig,})}</Label>
-                  <Select  value={contactType} onValueChange={() => {setContactType; setIsHighlighted(false);}}>
-                    <SelectTrigger >
-                      <SelectValue placeholder="Select feedback type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="feature">{t_feedback.rich('FeedbackTypes.feature',{...t_richConfig,})}</SelectItem>
-                      <SelectItem value="bug">{t_feedback.rich('FeedbackTypes.bug',{...t_richConfig,})}</SelectItem>
-                      <SelectItem value="improvement">{t_feedback.rich('FeedbackTypes.improvement',{...t_richConfig,})}</SelectItem>
-                      <SelectItem value="general">{t_feedback.rich('FeedbackTypes.general',{...t_richConfig,})}</SelectItem>
-                      <SelectItem value="question">{t_feedback.rich('FeedbackTypes.question',{...t_richConfig,})}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="message">{t_feedback.rich('InputMessage',{...t_richConfig,})}</Label>
-                  <Textarea 
-                  id="message" 
-                  placeholder={t_feedback('InputMessagePlaceholder')}
-                  className="min-h-[120px]"
-                  onChange={() => setIsValidObj(prev => ({...prev, message: true}))}
-                  ref={textareaRef}
-                  />
-                   {isValidObj.message === false && <p className="text-red-600 text-xs">{t_feedback.rich('InputMessageError',{...t_richConfig,})}</p>}
-                </div>
+              <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+                <FieldGroup>
+                  <FieldGroup className="grid gap-4 md:grid-cols-2">
+                    <Field data-invalid={isValidObj.name === false || undefined}>
+                      <FieldLabel htmlFor="name">
+                        {t_feedback.rich('InputName',{...t_richConfig,})}
+                        <span className="text-xs text-muted-foreground">(optional)</span>
+                      </FieldLabel>
+                      <Input
+                        id="name"
+                        name="name"
+                        autoComplete="name"
+                        ref={nameRef}
+                        placeholder={t_feedback('InputNamePlaceholder')}
+                        className="aria-invalid:border-red-500"
+                        aria-invalid={isValidObj.name === false || undefined}
+                        aria-describedby={isValidObj.name === false ? "name-error" : undefined}
+                        onChange={(event) => {
+                          if (isValidObj.name !== undefined) setIsValidObj(prev => ({...prev, name: isValidName(event.target.value)}));
+                        }}
+                        onBlur={(event) => setIsValidObj(prev => ({...prev, name: isValidName(event.target.value)}))}
+                      />
+                      {isValidObj.name === false && <FieldError id="name-error">{t_feedback.rich('InputNameError',{...t_richConfig,})}</FieldError>}
+                    </Field>
+                    <Field data-invalid={isValidObj.email === false || undefined}>
+                      <FieldLabel htmlFor="email">
+                        {t_feedback.rich('InputEmail',{...t_richConfig,})}
+                        <span className="text-xs text-muted-foreground">(optional)</span>
+                      </FieldLabel>
+                      <Input
+                        id="email"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        ref={emailRef}
+                        placeholder={t_feedback('InputEmailPlaceholder')}
+                        className="aria-invalid:border-red-500"
+                        aria-invalid={isValidObj.email === false || undefined}
+                        aria-describedby={isValidObj.email === false ? "email-error" : undefined}
+                        onChange={(event) => {
+                          if (isValidObj.email !== undefined) setIsValidObj(prev => ({...prev, email: isValidEmail(event.target.value)}));
+                        }}
+                        onBlur={(event) => setIsValidObj(prev => ({...prev, email: isValidEmail(event.target.value)}))}
+                      />
+                      {isValidObj.email === false && <FieldError id="email-error">{t_feedback.rich('InputEmailError',{...t_richConfig,})}</FieldError>}
+                    </Field>
+                  </FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="feedback-type">{t_feedback.rich('FeedbackType',{...t_richConfig,})}</FieldLabel>
+                    <Select name="feedback_type" value={contactType} onValueChange={(value) => {setContactType(value); setIsHighlighted(false);}}>
+                      <SelectTrigger id="feedback-type">
+                        <SelectValue placeholder="Select feedback type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="feature">{t_feedback.rich('FeedbackTypes.feature',{...t_richConfig,})}</SelectItem>
+                          <SelectItem value="bug">{t_feedback.rich('FeedbackTypes.bug',{...t_richConfig,})}</SelectItem>
+                          <SelectItem value="improvement">{t_feedback.rich('FeedbackTypes.improvement',{...t_richConfig,})}</SelectItem>
+                          <SelectItem value="general">{t_feedback.rich('FeedbackTypes.general',{...t_richConfig,})}</SelectItem>
+                          <SelectItem value="question">{t_feedback.rich('FeedbackTypes.question',{...t_richConfig,})}</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field data-invalid={isValidObj.message === false || undefined}>
+                    <FieldLabel htmlFor="message">{t_feedback.rich('InputMessage',{...t_richConfig,})}</FieldLabel>
+                    <Textarea
+                      id="message"
+                      name="message"
+                      placeholder={t_feedback('InputMessagePlaceholder')}
+                      className="min-h-[120px]"
+                      aria-invalid={isValidObj.message === false || undefined}
+                      aria-describedby={isValidObj.message === false ? "message-error" : undefined}
+                      onChange={(event) => {
+                        if (isValidObj.message !== undefined) setIsValidObj(prev => ({...prev, message: isValidMessage(event.target.value)}));
+                      }}
+                      onBlur={(event) => setIsValidObj(prev => ({...prev, message: isValidMessage(event.target.value)}))}
+                      ref={textareaRef}
+                    />
+                    {isValidObj.message === false && <FieldError id="message-error">{t_feedback.rich('InputMessageError',{...t_richConfig,})}</FieldError>}
+                  </Field>
+                </FieldGroup>
                 
                 <div className="flex items-center gap-4">
                   <Button type="submit" className="flex-1 md:flex-none">
@@ -334,7 +381,7 @@ export default function Component() {
 function FeedbackSuccess({ text,isAlert, progress }: { text: string, isAlert: boolean, progress?: number }) {
   const t_feedback = useTranslations('page_about.FeedbackForm');
     return (
-      <div className={`relative z-50 ${isAlert ? 'bg-red-50 border-red-300 text-red-900' : 'bg-green-50 border-green-300 text-green-900'} px-4 py-3 rounded-md shadow flex items-center gap-2 animate-fade-in`}>
+      <div role={isAlert ? "alert" : "status"} className={`relative z-50 ${isAlert ? 'bg-red-50 border-red-300 text-red-900' : 'bg-green-50 border-green-300 text-green-900'} px-4 py-3 rounded-md shadow flex items-center gap-2 animate-fade-in`}>
            {isAlert ? (
         <>
            <span className="text-lg text-red-600" aria-label="error" role="img">❌</span>

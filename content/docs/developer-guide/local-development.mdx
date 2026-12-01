@@ -32,6 +32,8 @@ npm run dev
 
 `npm run dev` starts Next.js and the direct Flask development helper; that helper also builds and starts the PostgreSQL container. The frontend is normally at `http://localhost:3000`; Flask listens on `5222`. The Next.js `/api/*` rewrite forwards to Flask. Unlike the container stack, this command does not start the Redis container. A single-process local Flask run can use process-local upload state when Redis is unavailable; use `docker compose up` when verifying behavior shared across backend workers.
 
+The helper creates `backend/.venv` with Python 3.12 (`py -3.12` on Windows, `python3.12` on macOS/Linux) and checks the version before installing dependencies. If an existing virtual environment uses another Python version, recreate `backend/.venv` with Python 3.12 before rerunning `npm run dev`. Backend package versions are pinned in `backend/requirements.txt`.
+
 To run the complete container stack, use:
 
 ```bash

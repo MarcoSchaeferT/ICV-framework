@@ -1,0 +1,870 @@
+---
+title: PDB Structure Ingestion & Serving
+description: Multipart PDB/ZIP upload, 1D chain sequence parsing, PostgreSQL TOAST persistence, and structure serving.
+---
+
+Multipart PDB/ZIP upload, 1D chain sequence parsing, PostgreSQL TOAST persistence, and structure serving.
+
+## `backend/routes/pdb/route_pdb.py`
+
+HTTP routes for uploading, listing, and fetching PDB structures and score matrices.
+
+### `_get_bg_loop`
+
+```python
+def _get_bg_loop() -> asyncio.AbstractEventLoop
+```
+
+Return a running background event loop owned by the current worker.
+
+Gunicorn preloads modules before forking, so a PID change discards an
+inherited loop and starts a new daemon thread in the child process.
+
+### `_finalize_uploaded_files`
+
+```python
+def _finalize_uploaded_files(upload_dir: Path) -> list[Path]
+```
+
+Flush streamed multipart files in `upload_dir` or raise `_UploadRequestError`.
+
+**Parameters**
+
+<TypeTable type={{"upload_dir": {"type": "Path", "required": true, "description": "Request-scoped temporary directory receiving the streamed upload files."}}} />
+
+### `upload_pdb_files`
+
+**HTTP Endpoint:** `POST` `/api/pdb/upload` — Upload PDB structure files or flat ZIP archives to PostgreSQL (Molecular Structures Endpoints)
+
+*OpenAPI Specification:* `backend/API_docs/upload_pdb_files.yml`
+
+**OpenAPI Request Parameters**
+
+<TypeTable type={{"files (formData)": {"type": "file", "required": true, "description": "One or more `.pdb`, `.ent`, or flat `.zip` files containing PDB structures. (Example: `peptides_batch.zip`)"}}} />
+
+**OpenAPI Responses**
+
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500"]}>
+<Tab value="HTTP 200">
+
+PDB files saved and background ingestion started
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "SUCCESS": "PDB upload started",
+  "upload_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "file_paths": [
+    "/data/uploads/3fa85f64-5717-4562-b3fc-2c963f66afa6/peptide_01.pdb"
+  ],
+  "entry_exists": false,
+  "existing_files": [
+    "peptide_01.pdb"
+  ]
+}
+```
+
+</Tab>
+<Tab value="HTTP 400">
+
+Bad request - no files provided or unsupported file extension
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "Unsupported file format 'data.csv'. Only .pdb and .ent files are allowed."
+}
+```
+
+</Tab>
+<Tab value="HTTP 500">
+
+Error finalizing a streamed upload file before background processing starts
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+</Tabs>
+
+```python
+@swag_from('../../API_docs/upload_pdb_files.yml')
+@route_pdb.route('/upload', methods=['POST'])
+async def upload_pdb_files()
+```
+
+Stream multipart PDB files and schedule their PostgreSQL ingestion.
+
+### `upload_pdb_score_matrices`
+
+**HTTP Endpoint:** `POST` `/api/pdb/score-matrices/upload` — Upload CSV score matrices for stored PDB structures (Molecular Structures Endpoints)
+
+*OpenAPI Specification:* `backend/API_docs/upload_pdb_score_matrices.yml`
+
+**OpenAPI Request Parameters**
+
+<TypeTable type={{"files (formData)": {"type": "file", "required": true, "description": "One or more `.csv` files or flat `.zip` archives containing CSV score matrices. (Example: `score_matrices.zip`)"}}} />
+
+**OpenAPI Responses**
+
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 503"]}>
+<Tab value="HTTP 200">
+
+Score matrix files matched and background ingestion started
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "SUCCESS": "Score matrix upload started",
+  "upload_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "matched_files": [
+    "1crn.csv"
+  ],
+  "existing_files": [
+    "1crn.csv"
+  ],
+  "unmatched_files": []
+}
+```
+
+</Tab>
+<Tab value="HTTP 400">
+
+Missing files, unsupported format, invalid archive, or unmatched CSV targets
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>",
+  "unmatched_files": []
+}
+```
+
+</Tab>
+<Tab value="HTTP 500">
+
+Error finalizing uploaded files or inspecting matching structures
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while inspecting matching PDB structures
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+</Tabs>
+
+```python
+@swag_from('../../API_docs/upload_pdb_score_matrices.yml')
+@route_pdb.route('/score-matrices/upload', methods=['POST'])
+async def upload_pdb_score_matrices()
+```
+
+Schedule CSV score-matrix uploads for existing PDB structures.
+
+Reads multipart CSV or flat ZIP uploads, matches CSV filename stems to
+stored structures, and schedules validation and storage in the background.
+Unmatched direct CSV uploads are rejected; unmatched ZIP members are skipped.
+
+
+**Returns**
+
+A JSON response and status code, with the upload ID and matched,
+existing-matrix, and unmatched filenames on success, or an error.
+
+### `list_pdb_structures`
+
+**HTTP Endpoint:** `GET` `/api/pdb` — List stored PDB structure metadata (Molecular Structures Endpoints)
+
+*OpenAPI Specification:* `backend/API_docs/list_pdb_structures.yml`
+
+**OpenAPI Responses**
+
+<Tabs items={["HTTP 200", "HTTP 500", "HTTP 503"]}>
+<Tab value="HTTP 200">
+
+Array of PDB structure metadata records ordered by `residue_count DESC`
+
+- **Content-Type:** `application/json`
+
+```json
+[
+  {
+    "id": 1,
+    "filename": "1crn.pdb",
+    "structure_name": "1crn",
+    "title": "WATER STRUCTURE OF A HYDROPHOBIC PROTEIN AT ATOMIC RESOLUTION",
+    "header": "PLANT PROTEIN                           17-APR-81   1CRN",
+    "sequence": "TTCCPSIVARSNFNVCRLPGTPEAICATYTGCIIIPGATCPGDYAN",
+    "chains": [
+      {
+        "chain_id": "A",
+        "residue_count": 46,
+        "sequence": "TTCCPSIVARSNFNVCRLPGTPEAICATYTGCIIIPGATCPGDYAN"
+      }
+    ],
+    "residue_count": 46,
+    "atom_count": 327,
+    "file_size": 28940,
+    "has_score_matrix": false,
+    "score_matrix_min": 0.0,
+    "score_matrix_max": 0.942,
+    "uploaded_at": "2026-11-13T14:00:00+00:00"
+  }
+]
+```
+
+</Tab>
+<Tab value="HTTP 500">
+
+Database error while listing PDB structures
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while listing PDB structures
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+</Tabs>
+
+```python
+@swag_from('../../API_docs/list_pdb_structures.yml')
+@route_pdb.route('', methods=['GET'])
+def list_pdb_structures()
+```
+
+Return metadata for all stored PDB structures without the raw coordinate text.
+
+Results are ordered by `residue_count DESC`. Omitting `pdb_content`
+keeps list queries lightweight while PostgreSQL stores the coordinate payload
+out-of-line via TOAST.
+
+### `get_pdb_structure`
+
+**HTTP Endpoint:** `GET` `/api/pdb/<string:identifier>` — Retrieve raw PDB structure text by filename or structure name (Molecular Structures Endpoints)
+
+*OpenAPI Specification:* `backend/API_docs/get_pdb_structure.yml`
+
+**OpenAPI Request Parameters**
+
+<TypeTable type={{"identifier (path)": {"type": "string", "required": true, "description": "Exact `filename` (e.g. `1crn.pdb`) or `structure_name` (e.g. `1crn`). (Example: `1crn.pdb`)"}}} />
+
+**OpenAPI Responses**
+
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 404", "HTTP 500", "HTTP 503"]}>
+<Tab value="HTTP 200">
+
+Raw PDB file content
+
+- **Content-Type:** `chemical/x-pdb`
+
+</Tab>
+<Tab value="HTTP 400">
+
+Missing or blank PDB identifier
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "Missing PDB identifier"
+}
+```
+
+</Tab>
+<Tab value="HTTP 404">
+
+PDB structure not found
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "PDB structure '1crn.pdb' not found"
+}
+```
+
+</Tab>
+<Tab value="HTTP 500">
+
+Database error while fetching PDB structure
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while fetching PDB structure
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+</Tabs>
+
+```python
+@swag_from('../../API_docs/get_pdb_structure.yml')
+@route_pdb.route('/<string:identifier>', methods=['GET'])
+def get_pdb_structure(identifier: str)
+```
+
+Serve the raw PDB coordinate text for one stored structure.
+
+`identifier` may be the exact `filename` (such as `peptide_01.pdb`)
+or the `structure_name` stem (`peptide_01`). The response uses
+`chemical/x-pdb; charset=utf-8` so Mol* can load the endpoint URL directly
+as `structureUrl`.
+
+**Parameters**
+
+<TypeTable type={{"identifier": {"type": "str", "required": true, "description": "Exact `filename` or `structure_name` stem."}}} />
+
+### `get_pdb_score_matrix`
+
+**HTTP Endpoint:** `GET` `/api/pdb/<string:identifier>/score-matrix` — Retrieve stored score matrix CSV for a PDB structure (Molecular Structures Endpoints)
+
+*OpenAPI Specification:* `backend/API_docs/get_pdb_score_matrix.yml`
+
+**OpenAPI Request Parameters**
+
+<TypeTable type={{"identifier (path)": {"type": "string", "required": true, "description": "Exact `filename` (e.g. `1crn.pdb`) or `structure_name` (e.g. `1crn`). (Example: `1crn.pdb`)"}}} />
+
+**OpenAPI Responses**
+
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 404", "HTTP 500", "HTTP 503"]}>
+<Tab value="HTTP 200">
+
+Stored score matrix metadata and UTF-8 CSV payload (or `null` when absent)
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "filename": "1crn.pdb",
+  "has_score_matrix": true,
+  "score_matrix": "residue,score\n1,0.42\n"
+}
+```
+
+</Tab>
+<Tab value="HTTP 400">
+
+Missing or blank PDB identifier
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "Missing PDB identifier"
+}
+```
+
+</Tab>
+<Tab value="HTTP 404">
+
+PDB structure not found
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "PDB structure '1crn.pdb' not found"
+}
+```
+
+</Tab>
+<Tab value="HTTP 500">
+
+Database error while fetching PDB score matrix
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while fetching PDB score matrix
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+</Tabs>
+
+```python
+@swag_from('../../API_docs/get_pdb_score_matrix.yml')
+@route_pdb.route('/<string:identifier>/score-matrix', methods=['GET'])
+def get_pdb_score_matrix(identifier: str)
+```
+
+Return the stored score matrix for a PDB filename or structure-name stem.
+
+
+**Returns**
+
+A JSON response and status code. Successful responses contain the
+filename, a matrix-presence flag, and UTF-8 CSV text or `None`.
+Empty identifiers and missing structures return errors.
+
+**Parameters**
+
+<TypeTable type={{"identifier": {"type": "str", "required": true, "description": "Exact PDB filename or structure-name stem to look up."}}} />
+
+## `backend/routes/pdb/pdb_storage.py`
+
+PostgreSQL persistence and query helpers for `pdb_structures`.
+
+### `ensure_pdb_table_exists`
+
+```python
+def ensure_pdb_table_exists(force: bool=False) -> None
+```
+
+Create the `pdb_structures` PostgreSQL table if it does not yet exist.
+
+PostgreSQL automatically applies TOAST compression and out-of-line storage
+to `pdb_content TEXT` when entries exceed the page threshold, while
+keeping metadata queries on the main heap fast. Failures are logged so
+application startup continues when the database is temporarily offline.
+Once verified in this worker process, subsequent calls return immediately
+unless `force=True`.
+
+**Parameters**
+
+<TypeTable type={{"force": {"type": "bool", "required": false, "description": "Re-run `CREATE TABLE IF NOT EXISTS` even if already verified.", "default": "False"}}} />
+
+### `_pdb_metadata_exists_in_db`
+
+```python
+def _pdb_metadata_exists_in_db() -> bool
+```
+
+Return True when both localized metadata tables already have entries for `pdb_structures`.
+
+### `populate_pdb_column_metadata`
+
+```python
+def populate_pdb_column_metadata(replace_existing: bool=True, *, only_if_missing: bool=False) -> None
+```
+
+Populate `column_metadata_en` and `column_metadata_de` for `pdb_structures`.
+
+**Parameters**
+
+<TypeTable type={{"replace_existing": {"type": "bool", "required": false, "description": "Overwrite existing metadata rows for `pdb_structures` when `True`.", "default": "True"}, "only_if_missing": {"type": "bool", "required": false, "description": "Skip database lookup and population when both localized metadata tables already have entries.", "default": "False"}}} />
+
+### `find_existing_pdb_filenames`
+
+```python
+def find_existing_pdb_filenames(filenames: list[str]) -> list[str]
+```
+
+Return the subset of `filenames` that already exists in `pdb_structures`.
+
+
+**Returns**
+
+Deduplicated filenames in input order that already have a row in
+`pdb_structures`.
+
+**Parameters**
+
+<TypeTable type={{"filenames": {"type": "list[str]", "required": true, "description": "List of PDB filenames (for example `[\"1crn.pdb\", \"2ptc.pdb\"]`) to check against PostgreSQL."}}} />
+
+### `any_pdb_entry_exists`
+
+```python
+def any_pdb_entry_exists(filenames: list[str]) -> bool
+```
+
+Return `True` if any filename in `filenames` already has an entry in `pdb_structures`.
+
+
+**Returns**
+
+`True` when at least one matching row exists.
+
+**Parameters**
+
+<TypeTable type={{"filenames": {"type": "list[str]", "required": true, "description": "List of uploaded basenames to check against PostgreSQL."}}} />
+
+### `inspect_score_matrix_targets`
+
+```python
+def inspect_score_matrix_targets(filenames: list[str]) -> tuple[list[str], list[str], list[str]]
+```
+
+Classify CSV filenames by their matching stored PDB structure names.
+
+
+**Returns**
+
+Three filename lists: matching structures, matching structures that
+already have a score matrix, and names with no matching structure.
+
+**Parameters**
+
+<TypeTable type={{"filenames": {"type": "list[str]", "required": true, "description": "Uploaded CSV names or paths; basenames are deduplicated in input order."}}} />
+
+### `update_pdb_score_matrix`
+
+```python
+def update_pdb_score_matrix(filename: str, raw_bytes: bytes, conn: Any) -> None
+```
+
+Validate and store CSV bytes on PDB rows with the matching filename stem.
+
+
+**Raises**
+
+- `ValueError`: If the extension is unsupported or the CSV payload is invalid.
+
+**Parameters**
+
+<TypeTable type={{"filename": {"type": "str", "required": true, "description": "CSV filename or path whose stem identifies the stored structure."}, "raw_bytes": {"type": "bytes", "required": true, "description": "Uploaded UTF-8 CSV payload to validate and store without rewriting."}, "conn": {"type": "Any", "required": true, "description": "Open PostgreSQL connection; the caller commits the transaction."}}} />
+
+### `upsert_pdb_content`
+
+```python
+def upsert_pdb_content(filename: str, content: str, conn: Any | None=None, *, commit: bool=True, file_size: int | None=None) -> PdbMetadata
+```
+
+Validate and upsert one raw PDB text payload into `pdb_structures`.
+
+
+**Returns**
+
+Parsed `PdbMetadata` stored in PostgreSQL.
+
+
+**Raises**
+
+- `ValueError`: If the file extension is unsupported or the PDB has no coordinate records.
+
+**Parameters**
+
+<TypeTable type={{"filename": {"type": "str", "required": true, "description": "Original PDB filename (for example `peptide_01.pdb`)."}, "content": {"type": "str", "required": true, "description": "Raw UTF-8 coordinate text of the PDB file."}, "conn": {"type": "Any | None", "required": false, "description": "Optional open PostgreSQL connection to reuse across batch items.", "default": "None"}, "commit": {"type": "bool", "required": false, "description": "Whether to commit immediately when `conn` is supplied.", "default": "True"}, "file_size": {"type": "int | None", "required": false, "description": "Optional precomputed UTF-8 byte length of `content`.", "default": "None"}}} />
+
+### `list_pdb_metadata`
+
+```python
+def list_pdb_metadata() -> list[dict[str, Any]]
+```
+
+Query metadata for all stored PDB structures without the coordinate text.
+
+
+**Returns**
+
+List of metadata dictionaries ordered by `residue_count DESC`.
+
+### `fetch_pdb_column`
+
+```python
+def fetch_pdb_column(identifier: str, column: str) -> tuple[str, Any] | None
+```
+
+Fetch a stored column, preferring an exact filename over a matching stem.
+
+
+**Returns**
+
+The matched filename and column value, or `None` when no row matches.
+The highest row ID wins among equally preferred matches.
+
+**Parameters**
+
+<TypeTable type={{"identifier": {"type": "str", "required": true, "description": "PDB filename or structure-name stem used to select a row."}, "column": {"type": "str", "required": true, "description": "Database column to return, such as `pdb_content` or `score_matrix`."}}} />
+
+## `backend/routes/pdb/pdb_parser.py`
+
+PDB coordinate text and ZIP archive parsing helpers.
+
+Extracts 1D chain sequences and lightweight structural metadata from `.pdb`
+and `.ent` payloads using Python's standard library so bulk uploads do not
+construct heavy 3D atom object graphs in memory.
+
+### `PdbChainSummary`
+
+```python
+class PdbChainSummary(BaseSchema)
+```
+
+Per-chain residue count and 1-letter sequence extracted from a PDB file.
+
+
+**Example**
+
+```python
+chain = PdbChainSummary(chain_id="A", residue_count=12, sequence="ACDEFGHIKLMN")
+```
+
+**Attributes & Schema Fields**
+
+<TypeTable type={{"chain_id": {"type": "str", "required": true, "description": "Single-character PDB chain identifier, for example `A`."}, "residue_count": {"type": "int", "required": true, "description": "Number of resolved amino-acid residues in the chain."}, "sequence": {"type": "str", "required": false, "description": "One-letter amino-acid sequence for the chain.", "default": "''"}}} />
+
+### `PdbMetadata`
+
+```python
+class PdbMetadata(BaseSchema)
+```
+
+Structural summary extracted from a raw PDB text payload.
+
+
+**Example**
+
+```python
+meta = PdbMetadata(
+filename="peptide_01.pdb",
+structure_name="peptide_01",
+title="ANTIMICROBIAL PEPTIDE",
+header="ANTIMICROBIAL PROTEIN",
+sequence="GIGKFLHSAKKFGKAFVGEIMNS",
+chains=[PdbChainSummary(chain_id="A", residue_count=23, sequence="GIGKFLHSAKKFGKAFVGEIMNS")],
+residue_count=23,
+atom_count=184,
+file_size=15200,
+)
+```
+
+**Attributes & Schema Fields**
+
+<TypeTable type={{"filename": {"type": "str", "required": true, "description": "Original filename including extension, for example `peptide_01.pdb`."}, "structure_name": {"type": "str", "required": true, "description": "Filename stem without extension, for example `peptide_01`."}, "title": {"type": "str", "required": false, "description": "Concatenated PDB `TITLE` record text, or empty string when absent.", "default": "''"}, "header": {"type": "str", "required": false, "description": "PDB `HEADER` classification/ID line, or empty string when absent.", "default": "''"}, "sequence": {"type": "str", "required": false, "description": "Joined 1-letter amino-acid sequence across chains (`/`-separated).", "default": "''"}, "chains": {"type": "list[PdbChainSummary]", "required": false, "description": "Ordered per-chain summaries extracted from the first model.", "default": "[]"}, "residue_count": {"type": "int", "required": false, "description": "Total residue count across chains in the first model.", "default": "0"}, "atom_count": {"type": "int", "required": false, "description": "Number of `ATOM` and `HETATM` coordinate records in the first model.", "default": "0"}, "file_size": {"type": "int", "required": false, "description": "UTF-8 byte length of the stored PDB content.", "default": "0"}}} />
+
+### `parse_pdb_content`
+
+```python
+def parse_pdb_content(filename: str, content: str, *, file_size: int | None=None) -> PdbMetadata
+```
+
+Validate PDB text and extract header, chains, residue count, and 1D sequence.
+
+Only the first `MODEL` is inspected for residue and atom counts so NMR
+ensembles do not multiply the sequence length by the number of conformers.
+
+
+**Returns**
+
+Extracted `PdbMetadata` ready for database persistence.
+
+
+**Raises**
+
+- `ValueError`: If the content contains no `ATOM` or `HETATM` records.
+
+**Parameters**
+
+<TypeTable type={{"filename": {"type": "str", "required": true, "description": "Original PDB filename (for example `1abc.pdb`)."}, "content": {"type": "str", "required": true, "description": "Raw UTF-8 text of the PDB file."}, "file_size": {"type": "int | None", "required": false, "description": "Optional precomputed UTF-8 byte length of `content`.", "default": "None"}}} />
+
+### `_iter_zip_pdb_members`
+
+```python
+def _iter_zip_pdb_members(zf: zipfile.ZipFile, zip_name: str, allowed_exts: frozenset[str]=ALLOWED_PDB_EXTENSIONS) -> list[tuple[zipfile.ZipInfo, str]]
+```
+
+Validate and return `(ZipInfo, base_name)` pairs for top-level ZIP entries.
+
+**Parameters**
+
+<TypeTable type={{"zf": {"type": "zipfile.ZipFile", "required": true, "description": "Open ZIP archive whose members should be inspected."}, "zip_name": {"type": "str", "required": true, "description": "Archive filename included in validation error messages."}, "allowed_exts": {"type": "frozenset[str]", "required": false, "description": "Permitted file extensions for non-ignored archive members.", "default": "ALLOWED_PDB_EXTENSIONS"}}} />
+
+### `_read_zip_member_bounded`
+
+```python
+def _read_zip_member_bounded(zf: zipfile.ZipFile, info: zipfile.ZipInfo, zip_name: str, remaining_total_bytes: int) -> bytes
+```
+
+Decompress one ZIP member in chunks while enforcing per-file and total byte caps.
+
+**Parameters**
+
+<TypeTable type={{"zf": {"type": "zipfile.ZipFile", "required": true, "description": "Open ZIP archive containing the member to extract."}, "info": {"type": "zipfile.ZipInfo", "required": true, "description": "ZIP directory metadata for the member being read."}, "zip_name": {"type": "str", "required": true, "description": "Archive filename included in validation error messages."}, "remaining_total_bytes": {"type": "int", "required": true, "description": "Remaining uncompressed byte budget for this archive."}}} />
+
+### `extract_pdb_entries_from_zip`
+
+```python
+def extract_pdb_entries_from_zip(zip_path: Path) -> list[tuple[str, str]]
+```
+
+Extract top-level `.pdb` and `.ent` texts from a flat ZIP archive.
+
+**Parameters**
+
+<TypeTable type={{"zip_path": {"type": "Path", "required": true, "description": "Path to the uploaded ZIP archive."}}} />
+
+### `list_pdb_filenames`
+
+```python
+def list_pdb_filenames(file_paths: list[Path], allowed_exts: frozenset[str]=ALLOWED_PDB_EXTENSIONS) -> list[str]
+```
+
+Return all target filenames referenced by direct uploads and flat ZIP archives.
+
+**Parameters**
+
+<TypeTable type={{"file_paths": {"type": "list[Path]", "required": true, "description": "Paths to uploaded files and ZIP archives."}, "allowed_exts": {"type": "frozenset[str]", "required": false, "description": "Permitted extensions for direct files and archive members.", "default": "ALLOWED_PDB_EXTENSIONS"}}} />
+
+### `iter_pdb_entries`
+
+```python
+def iter_pdb_entries(file_paths: list[Path]) -> Iterator[tuple[str, str, int]]
+```
+
+Stream uploaded `.pdb`, `.ent`, and flat `.zip` entries one by one.
+
+Yields `(filename, decoded_text, byte_size)` without buffering an entire
+ZIP archive in memory at once.
+
+**Parameters**
+
+<TypeTable type={{"file_paths": {"type": "list[Path]", "required": true, "description": "Paths to uploaded PDB, ENT, or flat ZIP files to stream."}}} />
+
+### `collect_pdb_entries`
+
+```python
+def collect_pdb_entries(file_paths: list[Path]) -> list[tuple[str, str]]
+```
+
+Expand uploaded `.pdb`, `.ent`, and flat `.zip` files into `(filename, content)` pairs.
+
+**Parameters**
+
+<TypeTable type={{"file_paths": {"type": "list[Path]", "required": true, "description": "Paths to uploaded PDB, ENT, or flat ZIP files to read."}}} />
+
+### `validate_and_measure_score_matrix_csv`
+
+```python
+def validate_and_measure_score_matrix_csv(filename: str, raw_bytes: bytes) -> tuple[bytes, float | None, float | None]
+```
+
+Validate UTF-8 score-matrix CSV bytes and return `(raw_bytes, min_val, max_val)` in one pass.
+
+
+**Returns**
+
+Tuple of `(raw_bytes, min_val, max_val)` across numeric rows.
+
+**Parameters**
+
+<TypeTable type={{"filename": {"type": "str", "required": true, "description": "CSV filename included in validation error messages."}, "raw_bytes": {"type": "bytes", "required": true, "description": "Comma- or semicolon-separated CSV bytes, optionally with a UTF-8 BOM."}}} />
+
+### `validate_score_matrix_csv`
+
+```python
+def validate_score_matrix_csv(filename: str, raw_bytes: bytes) -> bytes
+```
+
+Validate UTF-8 CSV bytes containing at least one finite numeric cell.
+
+
+**Returns**
+
+The original CSV bytes when validation succeeds.
+
+
+**Raises**
+
+- `ValueError`: If the payload is empty, is not UTF-8, or has no finite numeric values.
+
+**Parameters**
+
+<TypeTable type={{"filename": {"type": "str", "required": true, "description": "CSV filename included in validation error messages."}, "raw_bytes": {"type": "bytes", "required": true, "description": "Comma- or semicolon-separated CSV bytes, optionally with a UTF-8 BOM."}}} />
+
+### `iter_score_matrix_entries`
+
+```python
+def iter_score_matrix_entries(file_paths: list[Path], *, allowed_names: set[str] | None=None) -> Iterator[tuple[str, bytes]]
+```
+
+Stream CSV filenames and raw bytes one entry at a time from uploads or ZIPs.
+
+When `allowed_names` is provided, non-matching archive members are skipped
+before decompression.
+
+**Parameters**
+
+<TypeTable type={{"file_paths": {"type": "list[Path]", "required": true, "description": "Paths to uploaded CSV files or flat ZIP archives containing CSVs."}, "allowed_names": {"type": "set[str] | None", "required": false, "description": "Optional set of matching CSV filenames to extract.", "default": "None"}}} />
+
+### `collect_score_matrix_entries`
+
+```python
+def collect_score_matrix_entries(file_paths: list[Path]) -> list[tuple[str, bytes]]
+```
+
+Collect CSV filenames and raw bytes from direct uploads and flat ZIP archives.
+
+
+**Returns**
+
+Filename and raw-byte pairs in upload and archive-member order.
+
+
+**Raises**
+
+- `ValueError`: If uploads contain unsupported files, invalid or non-flat archives, or no CSV entries.
+
+**Parameters**
+
+<TypeTable type={{"file_paths": {"type": "list[Path]", "required": true, "description": "Paths to uploaded CSV files or ZIP archives containing CSV files."}}} />

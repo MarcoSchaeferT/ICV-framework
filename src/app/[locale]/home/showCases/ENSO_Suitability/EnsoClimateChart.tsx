@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Area,
   CartesianGrid,
@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { apiRoutes } from "@/app/api_routes";
+import { useGetJSONData } from "@/app/hooks/useFetchAndCache";
 import { useInterfaceContext } from "@/components/contexts/InterfaceContext";
 import { useLoadingTask, LoadingSpinnerAnimation } from "@/components/plots/maps/utils/loadingSpinner";
 import { useLocale, useTranslations } from "next-intl";
@@ -107,13 +108,14 @@ function EnsoPanel({
   );
 
   return (
-    <section className="flex h-full min-w-0 flex-col" aria-label={panel.label}>
+    <section className="flex h-full min-h-0 min-w-0 flex-col" aria-label={panel.label}>
       <h3 className="shrink-0 px-2 ml-10 pb-1 text-center text-sm font-semibold text-slate-800 dark:text-slate-100">
         {panel.label}
       </h3>
-      <div className="min-h-0 flex-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={rows} margin={{ top: 8, right: 12, bottom: 8, left: 0 }}>
+      <div className="relative min-h-0 w-full flex-1 overflow-hidden">
+        <div className="absolute inset-0">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} debounce={50}>
+            <ComposedChart data={rows} margin={{ top: 8, right: 12, bottom: 8, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" opacity={0.35} />
             <XAxis
               dataKey="month"
@@ -197,7 +199,8 @@ function EnsoPanel({
               <ReferenceLine x={activeMonth} stroke="#8b0000" strokeDasharray="3 3" />
             )}
           </ComposedChart>
-        </ResponsiveContainer>
+          </ResponsiveContainer>
+        </div>
       </div>
     </section>
   );
@@ -219,45 +222,24 @@ export default function EnsoClimateChart({
   const url = cellID >= 0
     ? apiRoutes.getCellChartData({ chart: "enso", cellID, dataset, locale })
     : "";
-  const [state, setState] = useState<RequestState | null>(null);
-  const current = state?.url === url ? state : null;
+  const [isLoading, rawData] = useGetJSONData(url);
+  const current = useMemo<RequestState | null>(() => {
+    if (!url) return null;
+    if (isLoading) return { url, loading: true };
+    if (rawData.error) {
+      return {
+        url,
+        loading: false,
+        error: rawData.httpStatus === 404 ? "not-found" : rawData.error,
+      };
+    }
+    const candidate = rawData as unknown as Partial<EnsoChartData>;
+    if (candidate.version !== "enso-suitability-v1" || !Array.isArray(candidate.panels)) {
+      return { url, loading: false, error: "Invalid ENSO chart response" };
+    }
+    return { url, loading: false, data: candidate as EnsoChartData };
+  }, [url, isLoading, rawData]);
   const { start: startLoading, stop: stopLoading } = useLoadingTask("Climate Forecast Chart");
-
-  useEffect(() => {
-    if (!url) return;
-    const controller = new AbortController();
-    // This effect owns the request lifecycle; clear the previous cell while fetching.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState({ url, loading: true });
-    (async () => {
-      try {
-        const response = await fetch(url, { signal: controller.signal });
-        if (response.status === 404) {
-          setState({ url, loading: false, error: "not-found" });
-          return;
-        }
-        const body: any = await response.json().catch(() => null);
-        if (!response.ok) {
-          const errMsg = body?.error || `HTTP ${response.status}`;
-          throw new Error(errMsg);
-        }
-        const data = body as EnsoChartData;
-        if (data.version !== "enso-suitability-v1" || !Array.isArray(data.panels)) {
-          throw new Error("Invalid ENSO chart response");
-        }
-        if (!controller.signal.aborted) setState({ url, loading: false, data });
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setState({
-            url,
-            loading: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-    })();
-    return () => controller.abort();
-  }, [url]);
 
   useEffect(() => {
     if (url && (!current || current.loading)) startLoading();
@@ -296,7 +278,7 @@ export default function EnsoClimateChart({
           <span><span className="mr-1 inline-block h-0.5 w-4 align-middle" style={{ backgroundColor: "#e04d39" }} />{data.forecastLegend}</span>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-x-auto">
+      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
         <div className="grid h-full min-w-[1100px] grid-cols-5 gap-2">
           {data.panels.map((panel) => (
             <EnsoPanel

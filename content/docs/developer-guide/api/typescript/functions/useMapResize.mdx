@@ -9,10 +9,15 @@ title: useMapResize
 
 > **useMapResize**(`params`): `void`
 
-Recalculates Leaflet map viewport dimensions when container dimensions change.
+Recalculates Leaflet map viewport dimensions when container dimensions change
+or after a Swapy drag/swap animation completes.
 
-Employs a 100 ms debounce timer to coalesce rapid resize events (e.g. window resizing or grid card dragging)
-before calling `map.invalidateSize()`.
+Employs a 100 ms debounce timer to coalesce rapid resize events (e.g. window
+resizing or grid card resizing) before calling `map.invalidateSize()`. After
+Swapy swaps or drops complete, waits for Swapy's FLIP transform animation to
+clear inline transforms on descendant panes and forces a non-animated view
+reset so Leaflet's cached `_mapPane` transform and mouse coordinate mapping
+stay aligned.
 
 ## Parameters
 
@@ -28,8 +33,11 @@ Object containing Leaflet map instance and container dimensions.
 
 ## Remarks
 
-The timer starts only for non-zero dimensions and is replaced on subsequent
-dimension changes. It does not measure the container itself.
+Swapy animates descendant `HTMLElement` inline `transform` styles during a
+swap and resets them to `""` on completion, which clears `.leaflet-map-pane`'s
+`translate3d(...)` while Leaflet's internal `_leaflet_pos` still holds the
+pre-swap offset. Calling `invalidateSize` followed by `setView(..., { animate: false, reset: true })`
+after the animation settles restores exact pointer-to-coordinate alignment.
 
 ## Example
 

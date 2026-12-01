@@ -1,0 +1,51 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: ViewPageShell
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+> `const` **ViewPageShell**: `React.FC`\<[`ViewPageShellProps`](../interfaces/ViewPageShellProps)\>
+
+Top-level page shell for ICV showcase views and dashboard layout templates.
+
+## Param
+
+**props**
+
+Context seeding options, introductory banner props, Swapy grid layout settings, and view cards.
+
+## Returns
+
+A complete `<main>` view page wired with `InterfaceContextProvider`, `ChartDatasetProvider`, optional `ViewMainInfoComponent`, and `SwapyGrid`.
+
+## Remarks
+
+Consolidates the provider hierarchy, collapsible introductory MDX banner, Swapy lifecycle, and responsive grid
+layout into a single declarative shell. Set `disableGrid` to `true` when a page needs to insert a custom data
+provider between `InterfaceContextProvider` and `SwapyGrid`.
+
+## Example
+
+```tsx
+import { ViewPageShell, ViewCard } from "@/framework";
+
+export function SuitableHabitatsView() {
+  return (
+    <ViewPageShell
+      heading="Suitable Mosquito Habitats"
+      viewportHeightVh={110}
+    >
+      <ViewCard
+        id="albopictus-probability-map"
+        span={[9, 24]}
+        title="Aedes albopictus Probability"
+      >
+        <div id="probability-map-container" />
+      </ViewCard>
+    </ViewPageShell>
+  );
+}
+```

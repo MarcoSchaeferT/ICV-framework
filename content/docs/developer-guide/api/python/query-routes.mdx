@@ -7,11 +7,12 @@ Read-only endpoints for tabular queries, aggregations, compact map grids, column
 
 ## `backend/routes/getDataFromDB/route_getDataFromDB.py`
 
-Serve cached PostgreSQL queries and compact grids for Vis. Interface views.
+Serve cached PostgreSQL queries and binary grids for Vis. Interface views.
 
-The `/api/getDataFromDB` blueprint returns a common response envelope for
-single fields, counts, multi-column charts, and `map-grid-v1` spatial data.
-Successful JSON responses may be gzip encoded and cached by relation scope.
+The `/api/getDataFromDB` blueprint returns a common JSON response envelope for
+single fields, counts, and multi-column charts, plus binary `map-grid-v2`
+(`ICVGRID2`) frames for spatial grid maps. Successful responses may be gzip
+encoded and cached by relation scope.
 
 ### `RequestParams`
 
@@ -21,9 +22,9 @@ class RequestParams(BaseSchema)
 
 Validated query parameters accepted by the database endpoint.
 
-The `features` path returns selected row objects and applies its own
-limit; it currently does not apply `filterBy` or `filterValue`. A single
-`feature` request and `map-grid-v1` take different query paths.
+The `features` path returns selected row objects, applies paired equality
+filters and its own limit. A single `feature` request and `map-grid-v2`
+take different query paths.
 
 
 **Example**
@@ -31,12 +32,12 @@ limit; it currently does not apply `filterBy` or `filterValue`. A single
 RequestParams(
 relationName="seas5_forecast_albopictus_habitat_probability",
 feature="forecast_aug_2026",
-responseFormat="map-grid-v1",
+responseFormat="map-grid-v2",
 )
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "RelationName", "required": true}, "feature": {"type": "str", "required": false, "default": "''"}, "features": {"type": "Optional[str]", "required": false, "default": "None"}, "limit": {"type": "Optional[int]", "required": false, "default": "None"}, "filterBy": {"type": "Optional[str]", "required": false, "default": "None"}, "filterValue": {"type": "Optional[str]", "required": false, "default": "None"}, "startDate": {"type": "Optional[str]", "required": false, "default": "None"}, "endDate": {"type": "Optional[str]", "required": false, "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "default": "None"}, "task": {"type": "Optional[str]", "required": false, "default": "None"}, "aggregation_level": {"type": "Optional[str]", "required": false, "default": "None"}, "responseFormat": {"type": "Optional[str]", "required": false, "default": "None"}, "groupBy": {"type": "Optional[str]", "required": false, "default": "None"}}} />
+<TypeTable type={{"relationName": {"type": "RelationName", "required": true, "description": "Non-empty PostgreSQL relation name to query."}, "feature": {"type": "str", "required": false, "description": "Single column name, `ALL`, or a numbered-series prefix ending in `*`; an empty value selects a default column.", "default": "''"}, "features": {"type": "Optional[str]", "required": false, "description": "Comma-separated column names for the bounded row response.", "default": "None"}, "limit": {"type": "Optional[int]", "required": false, "description": "Maximum rows for `features`; omitted means 100, `-1` means no limit, and values over 10000 are capped.", "default": "None"}, "filterBy": {"type": "Optional[str]", "required": false, "description": "Legacy quoted list of equality-filter column names; supply with `filterValue` and use equal entry counts.", "default": "None"}, "filterValue": {"type": "Optional[str]", "required": false, "description": "Values paired with `filterBy`; `ALL` skips a filter.", "default": "None"}, "startDate": {"type": "Optional[str]", "required": false, "description": "Inclusive range start as `YYYY-MM-DD`, for example `2020-01-01`.", "default": "None"}, "endDate": {"type": "Optional[str]", "required": false, "description": "Inclusive range end as `YYYY-MM-DD`, for example `2020-12-31`.", "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Snapshot date as `YYYY-MM-DD` for date-aware relations.", "default": "None"}, "task": {"type": "Optional[str]", "required": false, "description": "Optional operation such as `getCount` or `getGroupedCount`.", "default": "None"}, "aggregation_level": {"type": "Optional[str]", "required": false, "description": "Optional aggregation-level equality filter.", "default": "None"}, "responseFormat": {"type": "Optional[str]", "required": false, "description": "`map-grid-v2` returns a binary `ICVGRID2` TypedArray payload.", "default": "None"}, "part": {"type": "Optional[str]", "required": false, "description": "Optional binary grid slice for `map-grid-v2`: `geometry`, `values`, or `full` (default).", "default": "None"}, "groupBy": {"type": "Optional[str]", "required": false, "description": "Existing category column required by `getGroupedCount`.", "default": "None"}, "aggregateByLocation": {"type": "bool", "required": false, "description": "When `True` and `latitude`/`longitude` exist, aggregate single-feature rows by `(latitude, longitude)` in SQL.", "default": "False"}, "includeGeometry": {"type": "bool", "required": false, "description": "When `False` and `latitude`/`longitude` exist, omit `geometry` from single-feature `SELECT` projections.", "default": "True"}, "orderById": {"type": "bool", "required": false, "description": "When `False`, skip `ORDER BY id` on single-feature queries.", "default": "True"}}} />
 
 ### `ResponseJson`
 
@@ -46,9 +47,8 @@ class ResponseJson(BaseModel)
 
 Common JSON envelope for database rows, aggregates, and grid payloads.
 
-`response` varies with the requested task. Errors are also represented
-in this envelope, including cases that currently return HTTP 200. Clients
-must check `error` as well as the status code. `rowLimit` and
+`response` varies with the requested task. Errors use the same envelope
+with a non-2xx HTTP status and `response=None`. `rowLimit` and
 `isTruncated` describe the bounded `features` variant.
 
 
@@ -65,7 +65,7 @@ error=None,
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "header": {"type": "list[str]", "required": true}, "response": {"type": "object", "required": true}, "error": {"type": "str | None", "required": false, "default": "None"}, "isTruncated": {"type": "bool", "required": false, "default": "False"}, "rowLimit": {"type": "int | None", "required": false, "default": "None"}}} />
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "Name of the queried relation; empty before validation."}, "header": {"type": "list[str]", "required": true, "description": "Column names exposed for the selected relation."}, "response": {"type": "object", "required": true, "description": "Rows, aggregate result, compact grid, or `None` on error."}, "error": {"type": "str | None", "required": false, "description": "Error text or `None` for a successful response.", "default": "None"}, "isTruncated": {"type": "bool", "required": false, "description": "Whether a bounded `features` response omitted later rows.", "default": "False"}, "rowLimit": {"type": "int | None", "required": false, "description": "Applied `features` row limit, or `None` otherwise.", "default": "None"}}} />
 
 ### `CachedJSONResponse`
 
@@ -74,11 +74,11 @@ error=None,
 class CachedJSONResponse
 ```
 
-Serialized response bytes plus encoding (`'identity'` or `'gzip'`) and uncompressed byte length.
+Serialized response bytes plus encoding and uncompressed byte length.
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"body": {"type": "bytes", "required": true}, "encoding": {"type": "str", "required": true}, "uncompressed_length": {"type": "int", "required": true}}} />
+<TypeTable type={{"body": {"type": "bytes", "required": true, "description": "UTF-8 JSON bytes, optionally gzip-compressed."}, "encoding": {"type": "str", "required": true, "description": "`identity` or `gzip` content encoding."}, "uncompressed_length": {"type": "int", "required": true, "description": "JSON byte count before optional compression."}}} />
 
 ### `_response_payload`
 
@@ -90,7 +90,46 @@ Build the response envelope without recursively copying large payloads.
 
 **Parameters**
 
-<TypeTable type={{"response_json": {"type": "ResponseJson", "required": true}}} />
+<TypeTable type={{"response_json": {"type": "ResponseJson", "required": true, "description": "Validated response envelope to convert into a dictionary."}}} />
+
+### `_error_response`
+
+```python
+def _error_response(response_json: ResponseJson, status: int) -> tuple[Response, int]
+```
+
+Return a non-cacheable error using the normal query response envelope.
+
+**Parameters**
+
+<TypeTable type={{"response_json": {"type": "ResponseJson", "required": true, "description": "Query envelope containing the error text."}, "status": {"type": "int", "required": true, "description": "HTTP status describing the failure category."}}} />
+
+### `_query_single_feature_mode`
+
+```python
+async def _query_single_feature_mode(params: RequestParams, feature: str, is_feature_scan: bool, filter_by: list[str], filter_value: list[str]) -> QueryResult
+```
+
+Dispatch one validated single-feature request to its query mode.
+
+**Parameters**
+
+<TypeTable type={{"params": {"type": "RequestParams", "required": true, "description": "Validated HTTP query fields, including dates and task selection."}, "feature": {"type": "str", "required": true, "description": "Resolved existing feature column or `ALL` selector."}, "is_feature_scan": {"type": "bool", "required": true, "description": "Whether a trailing `*` requested numbered columns."}, "filter_by": {"type": "list[str]", "required": true, "description": "Parsed equality-filter column names."}, "filter_value": {"type": "list[str]", "required": true, "description": "Values paired with those filter columns."}}} />
+
+### `_resolve_optional_row_limit`
+
+```python
+def _resolve_optional_row_limit(limit: Optional[int]) -> Optional[int]
+```
+
+Normalize an optional row limit for `feature=ALL` queries.
+
+`None` and `-1` leave the query unbounded; positive values are capped at
+`10000` matching the `features` path.
+
+**Parameters**
+
+<TypeTable type={{"limit": {"type": "Optional[int]", "required": true, "description": "Requested row limit query value, `-1` for unbounded, or `None`."}}} />
 
 ### `_requested_encoding`
 
@@ -114,19 +153,31 @@ local-development fallback.
 
 **Parameters**
 
-<TypeTable type={{"payload": {"type": "object", "required": true}, "encoding": {"type": "str", "required": true}}} />
+<TypeTable type={{"payload": {"type": "object", "required": true, "description": "JSON-serializable response value to encode or cache."}, "encoding": {"type": "str", "required": true, "description": "HTTP response encoding, `gzip` or `identity`."}}} />
 
 ### `_make_cached_response`
 
 ```python
-def _make_cached_response(cached: CachedJSONResponse, cache_status: str) -> Response
+def _make_cached_response(cached: CachedJSONResponse, cache_status: str, content_type: str='application/json; charset=utf-8') -> Response
 ```
 
 Build an HTTP response with encoding, size, and cache-status headers.
 
 **Parameters**
 
-<TypeTable type={{"cached": {"type": "CachedJSONResponse", "required": true}, "cache_status": {"type": "str", "required": true}}} />
+<TypeTable type={{"cached": {"type": "CachedJSONResponse", "required": true, "description": "Serialized response stored in the local response cache."}, "cache_status": {"type": "str", "required": true, "description": "Value of the response's X-Cache header, such as `HIT`."}, "content_type": {"type": "str", "required": false, "description": "MIME type for the HTTP response body.", "default": "'application/json; charset=utf-8'"}}} />
+
+### `_cache_binary_response`
+
+```python
+def _cache_binary_response(cache_key: str, raw: bytes, relation_name: str) -> Response
+```
+
+Compress (if accepted), cache, and return a binary `map-grid-v2` payload.
+
+**Parameters**
+
+<TypeTable type={{"cache_key": {"type": "str", "required": true, "description": "Deterministic cache key for one query and requested encoding."}, "raw": {"type": "bytes", "required": true, "description": "Uncompressed `ICVGRID2` binary payload bytes."}, "relation_name": {"type": "str", "required": true, "description": "PostgreSQL relation name used for scope invalidation."}}} />
 
 ### `_cache_json_response`
 
@@ -138,7 +189,19 @@ Cache a successful JSON payload under its relation and return a miss.
 
 **Parameters**
 
-<TypeTable type={{"cache_key": {"type": "str", "required": true}, "payload": {"type": "object", "required": true}, "relation_name": {"type": "str", "required": true}}} />
+<TypeTable type={{"cache_key": {"type": "str", "required": true, "description": "Deterministic key for one query and requested encoding."}, "payload": {"type": "object", "required": true, "description": "JSON-serializable response value to encode or cache."}, "relation_name": {"type": "str", "required": true, "description": "PostgreSQL relation name associated with this record or cache entry."}}} />
+
+### `_query_result_response`
+
+```python
+def _query_result_response(response_json: ResponseJson, result: QueryResult, cache_key: str) -> Response | tuple[Response, int]
+```
+
+Send a typed query result and cache only successful payloads.
+
+**Parameters**
+
+<TypeTable type={{"response_json": {"type": "ResponseJson", "required": true, "description": "Envelope populated with validated relation and headers."}, "result": {"type": "QueryResult", "required": true, "description": "Mode-specific payload or categorized failure."}, "cache_key": {"type": "str", "required": true, "description": "Key for a successful response in the worker cache."}}} />
 
 ### `getDataFromDB`
 
@@ -148,14 +211,14 @@ Cache a successful JSON payload under its relation and return a miss.
 
 **OpenAPI Request Parameters**
 
-<TypeTable type={{"relationName (query)": {"type": "string", "required": true, "description": "Name of the database relation (table) to fetch data from. (Example: `MosquitoPresenceData`)"}, "feature (query)": {"type": "string", "required": false, "description": "Column to fetch. A trailing * scans a numbered feature series; ALL selects all columns. When omitted, the middle column is selected, except a compact grid selects a numeric feature. (Example: `latitude`)"}, "features (query)": {"type": "string", "required": false, "description": "Comma-separated column names for a bounded, row-oriented multi-column response. Takes precedence over `feature` when supplied. (Example: `date,temperature`)"}, "limit (query)": {"type": "integer", "required": false, "description": "Row limit for a features request. Defaults to 100, values above 10000 are capped at 10000, and -1 explicitly disables the limit. (Example: `100`)"}, "filterBy (query)": {"type": "string", "required": false, "description": "Filter column names in the legacy quoted-list format, for example 'country','year'. Pair with filterValue in the same order. Ignored when features contains at least one column. (Example: `species`)"}, "filterValue (query)": {"type": "string", "required": false, "description": "Filter values in the legacy quoted-list format, paired with filterBy. ALL or an empty value skips that filter. Ignored when features contains at least one column. (Example: `Aedes aegypti`)"}, "startDate (query)": {"type": "string", "required": false, "description": "Start date for date range filtering (optional). (Example: `2020-01-01`)"}, "endDate (query)": {"type": "string", "required": false, "description": "End date for date range filtering (optional). (Example: `2020-12-31`)"}, "targetDate (query)": {"type": "string", "required": false, "description": "Snapshot date for relations with a date or datenstand column. Single feature and compact-grid reads choose the latest datenstand at or before this date; ALL-column reads require an exact date match. (Example: `2020-12-31`)"}, "task (query)": {"type": "string ('getUniqueEntries' | 'getMinMax' | 'getCount' | 'getGroupedCount')", "required": false, "description": "Optional aggregate or set operation executed on a single feature. Supported values: - `getUniqueEntries`: Distinct feature values as an array of {feature}. When querying a date column, extracts distinct years. - `getMinMax`: Minimum and maximum values as {min_val, max_val}. - `getCount`: Frequency count per feature value as an array of {feature, count}. Respects filterBy/filterValue. - `getGroupedCount`: Frequency count per feature grouped by category as an array of {feature, category, count}. Requires groupBy. An omitted or unrecognized task follows the standard single-feature row query path. (Example: `getUniqueEntries`)"}, "groupBy (query)": {"type": "string", "required": false, "description": "Existing column used as the secondary category for getGroupedCount (required when task=getGroupedCount). (Example: `species`)"}, "responseFormat (query)": {"type": "string ('map-grid-v1')", "required": false, "description": "Set to map-grid-v1 for a compact map response. Its response object contains aligned id, lat0..lat3, lng0..lng3, and feature arrays; featureName, cellSize, anchorOffset, featureRange, and rowCount provide metadata. Each latitude/longitude pair describes the same cell corner. This format requires a geometry column."}, "aggregation_level (query)": {"type": "string", "required": false, "description": "Optional aggregation level used as an equality filter when supported by the selected query path. (Example: `0`)"}}} />
+<TypeTable type={{"relationName (query)": {"type": "string", "required": true, "description": "Name of the database relation (table) to fetch data from. (Example: `MosquitoPresenceData`)"}, "feature (query)": {"type": "string", "required": false, "description": "Column to fetch. A trailing * scans a numbered feature series; ALL selects all columns. When omitted, the middle column is selected, except a compact grid selects a numeric feature. (Example: `latitude`)"}, "features (query)": {"type": "string", "required": false, "description": "Comma-separated column names for a bounded, row-oriented multi-column response. Takes precedence over `feature` when supplied and applies paired filterBy/filterValue equality filters; when paired with `feature=ALL`, projects only those columns while keeping the snapshot date semantics of `ALL`. (Example: `date,temperature`)"}, "limit (query)": {"type": "integer", "required": false, "description": "Row limit for a `features`, `feature=ALL`, or wildcard `*` series request. Defaults to 100 for `features` requests (unbounded when omitted for `feature=ALL` and wildcard series), values above 10000 are capped at 10000, and -1 explicitly disables the limit. (Example: `-1`)"}, "filterBy (query)": {"type": "string", "required": false, "description": "Filter column names in the legacy quoted-list format, for example 'country','year'. Pair with filterValue in the same order. Both arguments are required together and their entry counts must match. Also applies to a features request. (Example: `'species','date'`)"}, "filterValue (query)": {"type": "string", "required": false, "description": "Filter values in the legacy quoted-list format, paired with filterBy. ALL or an empty value skips that filter. Also applies to a features request. (Example: `'Aedes aegypti','2020'`)"}, "startDate (query)": {"type": "string (date: YYYY-MM-DD)", "required": false, "description": "Start of the inclusive date range on a `date` column. Applied when both startDate and endDate are supplied. (Example: `2020-01-01`)"}, "endDate (query)": {"type": "string (date: YYYY-MM-DD)", "required": false, "description": "End of the inclusive date range on a `date` column. Applied when both startDate and endDate are supplied. (Example: `2020-12-31`)"}, "targetDate (query)": {"type": "string (date: YYYY-MM-DD)", "required": false, "description": "Snapshot date in YYYY-MM-DD format for relations with a date or datenstand column. Single feature and compact-grid reads choose the latest datenstand at or before this date; ALL-column reads require an exact date match. (Example: `2020-12-31`)"}, "task (query)": {"type": "string ('getUniqueEntries' | 'getMinMax' | 'getCount' | 'getGroupedCount')", "required": false, "description": "Optional aggregate or set operation executed on a single feature. Supported values: - `getUniqueEntries`: Distinct feature values as an array of {feature}. When querying a date column, extracts distinct years. - `getMinMax`: Minimum and maximum values as {min_val, max_val}. - `getCount`: Frequency count per feature value as an array of {feature, count}. Respects filterBy/filterValue. - `getGroupedCount`: Frequency count per feature grouped by category as an array of {feature, category, count}. Requires groupBy. An omitted or unrecognized task follows the standard single-feature row query path. (Example: `getUniqueEntries`)"}, "groupBy (query)": {"type": "string", "required": false, "description": "Existing column used as the secondary category for getGroupedCount (required when task=getGroupedCount). (Example: `species`)"}, "responseFormat (query)": {"type": "string ('map-grid-v2')", "required": false, "description": "Set to `map-grid-v2` for an `ICVGRID2` binary TypedArray payload (`application/octet-stream`). Requires a `geometry` column. (Example: `map-grid-v2`)"}, "part (query)": {"type": "string ('geometry' | 'values' | 'full')", "required": false, "description": "Binary grid slice when `responseFormat=map-grid-v2`: `geometry` returns shared cell IDs and coordinates (`uniform-nw`, `bounds`, or `corners`), `values` returns `Float32Array` feature scalars with an `idDigest`, and `full` (default) bundles both together. (Example: `full`)"}, "aggregation_level (query)": {"type": "string", "required": false, "description": "Optional aggregation level used as an equality filter when supported by the selected query path. (Example: `0`)"}, "aggregateByLocation (query)": {"type": "boolean", "required": false, "description": "When true and latitude/longitude columns exist, aggregate single-feature rows by (latitude, longitude) in SQL using MAX for cumulative metrics or SUM for incremental metrics.", "default": "False"}, "includeGeometry (query)": {"type": "boolean", "required": false, "description": "When false and latitude/longitude columns exist, omit the geometry column from single-feature SELECT projections.", "default": "True"}, "orderById (query)": {"type": "boolean", "required": false, "description": "When false, omit ORDER BY id on single-feature queries.", "default": "True"}}} />
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200", "HTTP 400"]}>
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 404", "HTTP 422", "HTTP 500", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
-Query result or an error in the common envelope. The response value varies by feature, task, and responseFormat. Multi-column features requests set isTruncated and rowLimit; compact maps use the map-grid-v1 object described above.
+Successful query result in the common JSON envelope (with `error=null`), or an `application/octet-stream` `ICVGRID2` binary frame when `responseFormat=map-grid-v2`. Multi-column `features` requests set `isTruncated` and `rowLimit`.
 
 - **Content-Type:** `application/json`
 
@@ -179,7 +242,27 @@ Query result or an error in the common envelope. The response value varies by fe
 </Tab>
 <Tab value="HTTP 400">
 
-Missing required relationName query parameter (Flask request parsing).
+Missing or invalid query parameter, unsupported response format, unknown feature/filter/grouping column, or mismatched filterBy/filterValue lists. Uses the common envelope with response=null and error text.
+
+</Tab>
+<Tab value="HTTP 404">
+
+The requested relation does not exist or is an unpublished upload staging relation; common error envelope.
+
+</Tab>
+<Tab value="HTTP 422">
+
+The relation exists but is empty, or it cannot satisfy the requested result shape (for example, a compact grid without geometry); common error envelope.
+
+</Tab>
+<Tab value="HTTP 500">
+
+Database query or response-processing failure; common error envelope.
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database server or connection pool unavailable; common error envelope.
 
 </Tab>
 </Tabs>
@@ -193,209 +276,88 @@ async def getDataFromDB()
 Handle GET queries for one relation through the shared response envelope.
 
 Request parsing uses `RequestParams`. A `features` request is bounded
-unless `limit=-1` is explicitly supplied; `responseFormat=map-grid-v1`
-emits aligned column arrays for map cells. Successful results are cached
+unless `limit=-1` is explicitly supplied; `responseFormat=map-grid-v2`
+emits binary `ICVGRID2` frames for map cells. Successful results are cached
 by relation and requested encoding. Reads never run aggregation; clients
 must submit a separate processing request before querying derived data.
-Validation and query errors often return the envelope with HTTP 200;
-only successful results are stored in the response cache. The `features`
-path does not apply its optional filter fields.
+Invalid requests return 400, missing or unpublished staging relations 404,
+empty relations 422,
+connection failures 503, and other query failures 500. Only successful
+results are stored in the response cache. The `features` path applies
+the same paired equality filters as the single-feature paths.
 
 See `API_docs/get_data_from_db.yml` for query fields and HTTP examples.
 
-### `_grid_geometry_points`
+## `backend/routes/getDataFromDB/query_errors.py`
+
+Typed failures returned by database query modes.
+
+### `QueryFailureKind`
 
 ```python
-def _grid_geometry_points(geometry: str) -> tuple[tuple[float, float], ...]
+class QueryFailureKind(Enum)
 ```
 
-Return the first four unique WKT polygon corners as `(lat, lng)`.
+Reason a query mode failed, independent of its HTTP representation.
+
+### `QueryFailure`
+
+```python
+@dataclass(frozen=True, slots=True)
+class QueryFailure
+```
+
+A query failure with a message and a stable reason category.
+
+**Attributes & Schema Fields**
+
+<TypeTable type={{"message": {"type": "str", "required": true, "description": "Text included in the existing HTTP response envelope."}, "kind": {"type": "QueryFailureKind", "required": true, "description": "Category used by the route to choose an HTTP status."}}} />
+
+### `QueryResult`
+
+```python
+@dataclass(frozen=True, slots=True)
+class QueryResult
+```
+
+Payload or typed failure returned by every database query mode.
+
+
+**Example**
+
+QueryResult(payload=[\{"species": "Aedes aegypti"\}])
+
+**Attributes & Schema Fields**
+
+<TypeTable type={{"payload": {"type": "object", "required": false, "description": "Mode-specific rows, aggregate, series, grid, or `None`.", "default": "None"}, "failure": {"type": "QueryFailure | None", "required": false, "description": "Failure category and message, or `None` on success.", "default": "None"}, "is_truncated": {"type": "bool", "required": false, "description": "Whether a bounded selected-row query omitted later rows.", "default": "False"}}} />
+
+### `database_failure`
+
+```python
+def database_failure(error: Exception, context: str='') -> QueryFailure
+```
+
+Classify a database exception without inspecting its formatted text.
 
 **Parameters**
 
-<TypeTable type={{"geometry": {"type": "str", "required": true}}} />
+<TypeTable type={{"error": {"type": "Exception", "required": true, "description": "Exception raised by a database query."}, "context": {"type": "str", "required": false, "description": "Optional operation label included in the error message.", "default": "''"}}} />
 
-### `_grid_geometry_bounds`
+### `schema_failure`
 
 ```python
-def _grid_geometry_bounds(geometry: str) -> tuple[float, float, float, float]
+def schema_failure(schema: dict) -> QueryFailure
 ```
 
-Return north, south, west and east bounds for a WKT grid polygon.
+Classify the existing relation-schema error fields.
 
 **Parameters**
 
-<TypeTable type={{"geometry": {"type": "str", "required": true}}} />
+<TypeTable type={{"schema": {"type": "dict", "required": true, "description": "Schema lookup result containing `error` and `is_connection_error`."}}} />
 
-### `_default_grid_feature`
+## `backend/routes/getDataFromDB/query_shared.py`
 
-```python
-def _default_grid_feature(column_names: list[str], column_types: dict[str, str]) -> str
-```
-
-Choose a stable numeric value column for a compact-grid bootstrap.
-
-**Parameters**
-
-<TypeTable type={{"column_names": {"type": "list[str]", "required": true}, "column_types": {"type": "dict[str, str]", "required": true}}} />
-
-### `_grid_geometry_metadata`
-
-```python
-def _grid_geometry_metadata(geometry: str, latitude: object, longitude: object) -> tuple[list[float], list[float]]
-```
-
-Return per-dataset cell size `[lat_height, lng_width]` and north-west anchor offset.
-
-Retained for legacy anchor-based grid geometries where cell bounds are
-reconstructed from a single `(latitude, longitude)` anchor plus a uniform
-`cellSize` and `anchorOffset`. Current `map-grid-v1` payloads emit
-four explicit corner arrays (`lat0..lng3`) via `_grid_geometry_corners`.
-
-**Parameters**
-
-<TypeTable type={{"geometry": {"type": "str", "required": true}, "latitude": {"type": "object", "required": true}, "longitude": {"type": "object", "required": true}}} />
-
-### `getDBdata_mapGrid`
-
-```python
-async def getDBdata_mapGrid(relationName: str, feature: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, targetDate: Optional[str]=None) -> tuple[object, str | None]
-```
-
-Return aligned cell columns for the `map-grid-v1` response.
-
-WKT polygon coordinates are converted to four `latN`/`lngN` corner
-pairs per row. `id` is synthesized when the relation has no ID column.
-The payload includes `featureName`, `featureRange`, `cellSize`, and
-`rowCount`; every per-cell array has the same length. A missing geometry
-or feature column returns an error string alongside an empty result.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "feature": {"type": "str", "required": true}, "filterBy": {"type": "Optional[List[str]]", "required": true}, "filterValue": {"type": "Optional[List[str]]", "required": true}, "startDate": {"type": "Optional[str]", "required": true}, "endDate": {"type": "Optional[str]", "required": true}, "aggregation_level": {"type": "Optional[str]", "required": false, "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "default": "None"}}} />
-
-### `getDBdata_singleCol`
-
-```python
-async def getDBdata_singleCol(relationName: str, feature: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, targetDate: Optional[str]=None) -> tuple[object, str | None]
-```
-
-Query one feature with optional geography, date, and aggregation filters.
-
-Returns a list of row-oriented map records and an optional error string.
-The legacy empty-result path supplies one zero-valued placeholder polygon.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "feature": {"type": "str", "required": true}, "filterBy": {"type": "Optional[List[str]]", "required": true}, "filterValue": {"type": "Optional[List[str]]", "required": true}, "startDate": {"type": "Optional[str]", "required": true}, "endDate": {"type": "Optional[str]", "required": true}, "aggregation_level": {"type": "Optional[str]", "required": false, "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "default": "None"}}} />
-
-### `getDBdata_singleColCount`
-
-```python
-async def getDBdata_singleColCount(relationName, feature, filterBy, filterValue) -> tuple[object, str | None]
-```
-
-Count rows per feature value after applying optional equality filters.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "Any", "required": true}, "feature": {"type": "Any", "required": true}, "filterBy": {"type": "Any", "required": true}, "filterValue": {"type": "Any", "required": true}}} />
-
-### `getDBdata_groupedCount`
-
-```python
-async def getDBdata_groupedCount(relationName: str, feature: str, groupBy: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]]) -> tuple[object, str | None]
-```
-
-Return counts grouped by a geographic feature and one category.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "feature": {"type": "str", "required": true}, "groupBy": {"type": "str", "required": true}, "filterBy": {"type": "Optional[List[str]]", "required": true}, "filterValue": {"type": "Optional[List[str]]", "required": true}}} />
-
-### `getDBdata_singleColUnique`
-
-```python
-async def getDBdata_singleColUnique(relationName, feature) -> tuple[object, str | None]
-```
-
-Return distinct feature values; `date` yields calendar years instead.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "Any", "required": true}, "feature": {"type": "Any", "required": true}}} />
-
-### `getDBdata_singleColMinMax`
-
-```python
-async def getDBdata_singleColMinMax(relationName, feature) -> tuple[object, str | None]
-```
-
-Return `min_val` and `max_val` for a feature, or an error tuple.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "Any", "required": true}, "feature": {"type": "Any", "required": true}}} />
-
-### `getDBdata_HEADER`
-
-```python
-async def getDBdata_HEADER(relationName)
-```
-
-Fetch at most one row to expose a relation's available columns.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "Any", "required": true}}} />
-
-### `getDBdata_multiCol`
-
-```python
-async def getDBdata_multiCol(relationName: str, feature: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None) -> tuple[object, str | None]
-```
-
-Query a numbered feature series for legacy multi-month chart views.
-
-The result contains one geometry array and parallel feature arrays.
-Monthly suitability relations are queried separately; an empty result
-retains the legacy placeholder geometry with no feature values.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "feature": {"type": "str", "required": true}, "filterBy": {"type": "Optional[List[str]]", "required": true}, "filterValue": {"type": "Optional[List[str]]", "required": true}, "startDate": {"type": "Optional[str]", "required": true}, "endDate": {"type": "Optional[str]", "required": true}, "aggregation_level": {"type": "Optional[str]", "required": false, "default": "None"}}} />
-
-### `getDBdata_allCols`
-
-```python
-async def getDBdata_allCols(relationName: str, targetDate: Optional[str]=None, startDate: Optional[str]=None, endDate: Optional[str]=None) -> tuple[object, str | None]
-```
-
-Return all relation columns, selecting report dates when present.
-
-With no date filter, only the latest `datenstand` or `date` snapshot
-is selected. Date objects are serialized to `YYYY-MM-DD` strings.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "targetDate": {"type": "Optional[str]", "required": false, "default": "None"}, "startDate": {"type": "Optional[str]", "required": false, "default": "None"}, "endDate": {"type": "Optional[str]", "required": false, "default": "None"}}} />
-
-### `getDBdata_selectedCols`
-
-```python
-async def getDBdata_selectedCols(relationName: str, features: list[str], row_limit: int | None) -> tuple[list[dict], str | None, bool]
-```
-
-Return only the requested columns for generic charts.
-
-For bounded requests, one extra row is requested so callers can warn about
-truncation without an additional `COUNT(*)` query. A `None` limit is the
-explicitly requested unbounded debug mode. Tables with an `id` column
-retain their stable database order; other tables use the returned row order.
-
-**Parameters**
-
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "features": {"type": "list[str]", "required": true}, "row_limit": {"type": "int | None", "required": true}}} />
+Shared SQL predicates and cached relation schema for database queries.
 
 ### `consumeARGSvalues`
 
@@ -409,7 +371,31 @@ Missing input yields `[""]` so callers can treat absent filters uniformly.
 
 **Parameters**
 
-<TypeTable type={{"argsValues": {"type": "Any", "required": true}}} />
+<TypeTable type={{"argsValues": {"type": "Any", "required": true, "description": "Legacy quoted query-list text to split into individual values."}}} />
+
+### `_parse_request_filters`
+
+```python
+def _parse_request_filters(filter_by: str | None, filter_value: str | None) -> tuple[list[str], list[str]]
+```
+
+Validate and decode paired legacy equality-filter query arguments.
+
+**Parameters**
+
+<TypeTable type={{"filter_by": {"type": "str | None", "required": true, "description": "Legacy quoted list of relation column names."}, "filter_value": {"type": "str | None", "required": true, "description": "Legacy quoted list of values paired with those names."}}} />
+
+### `_append_equality_filters`
+
+```python
+def _append_equality_filters(conditions: list[sql.Composed], params: list, filter_by: list[str] | None, filter_value: list[str] | None, *, available_columns: list[str] | None=None) -> None
+```
+
+Append active equality conditions, optionally skipping absent monthly columns.
+
+**Parameters**
+
+<TypeTable type={{"conditions": {"type": "list[sql.Composed]", "required": true, "description": "SQL WHERE fragments accumulated for the query."}, "params": {"type": "list", "required": true, "description": "Bound SQL values in placeholder order."}, "filter_by": {"type": "list[str] | None", "required": true, "description": "Parsed relation column names."}, "filter_value": {"type": "list[str] | None", "required": true, "description": "Values paired positionally with the column names."}, "available_columns": {"type": "list[str] | None", "required": false, "description": "Monthly relation columns when unavailable filters are skipped.", "default": "None"}}} />
 
 ### `conditionBuilderEquals`
 
@@ -424,7 +410,7 @@ A four-digit value for `date` becomes a calendar-year range.
 
 **Parameters**
 
-<TypeTable type={{"filterBy": {"type": "List[str]", "required": true}, "filterValue": {"type": "List[str]", "required": true}}} />
+<TypeTable type={{"filterBy": {"type": "List[str]", "required": true, "description": "Column names parsed from the legacy equality-filter query argument."}, "filterValue": {"type": "List[str]", "required": true, "description": "Equality-filter values paired positionally with `filterBy`."}}} />
 
 ### `_append_filter_condition`
 
@@ -436,7 +422,7 @@ Append an index-friendly equality or calendar-year condition.
 
 **Parameters**
 
-<TypeTable type={{"conditions": {"type": "list[sql.Composed]", "required": true}, "params": {"type": "list", "required": true}, "column_name": {"type": "str", "required": true}, "value": {"type": "str", "required": true}}} />
+<TypeTable type={{"conditions": {"type": "list[sql.Composed]", "required": true, "description": "SQL WHERE fragments accumulated for the query."}, "params": {"type": "list", "required": true, "description": "Bound SQL values in placeholder order."}, "column_name": {"type": "str", "required": true, "description": "Column name in the selected relation or recognized ENSO schema."}, "value": {"type": "str", "required": true, "description": "Value to normalize or serialize for this operation."}}} />
 
 ### `conditionBuilderFeatureNotEmpty`
 
@@ -450,7 +436,7 @@ Appends sentinel values to `params` for the composed SQL placeholders.
 
 **Parameters**
 
-<TypeTable type={{"feature": {"type": "str", "required": true}, "feature_type": {"type": "str", "required": true}, "params": {"type": "list", "required": true}}} />
+<TypeTable type={{"feature": {"type": "str", "required": true, "description": "Existing relation column selected for the query."}, "feature_type": {"type": "str", "required": true, "description": "PostgreSQL datatype of the selected feature column."}, "params": {"type": "list", "required": true, "description": "Bound SQL values in placeholder order."}}} />
 
 ### `get_not_in_values`
 
@@ -462,7 +448,7 @@ Return missing-value sentinels appropriate for a PostgreSQL type.
 
 **Parameters**
 
-<TypeTable type={{"feature_type": {"type": "str", "required": true}}} />
+<TypeTable type={{"feature_type": {"type": "str", "required": true, "description": "PostgreSQL datatype of the selected feature column."}}} />
 
 ### `conditionBuilderRange`
 
@@ -474,7 +460,7 @@ Build an inclusive SQL range and append both bound endpoints.
 
 **Parameters**
 
-<TypeTable type={{"start": {"type": "str", "required": true}, "end": {"type": "str", "required": true}, "attribute": {"type": "str", "required": true}, "params": {"type": "list", "required": true}}} />
+<TypeTable type={{"start": {"type": "str", "required": true, "description": "Inclusive lower bound of the selected date range."}, "end": {"type": "str", "required": true, "description": "Inclusive upper bound of the selected date range."}, "attribute": {"type": "str", "required": true, "description": "Date column identifier used by the range condition."}, "params": {"type": "list", "required": true, "description": "Bound SQL values in placeholder order."}}} />
 
 ### `get_relation_schema`
 
@@ -485,12 +471,12 @@ async def get_relation_schema(relationName: str) -> dict
 Cache a relation's columns, types, existence, and nonempty status.
 
 Returns `{"exists": bool, "has_data": bool, "columns": dict}`.
-A schema lookup error is reported with an `error` key and `is_connection_error` flag;
-a failed row probe is reported as `has_data=False`. Errors are never cached.
+Schema and row-probe errors are reported with an `error` key and
+`is_connection_error` flag. Errors are never cached.
 
 **Parameters**
 
-<TypeTable type={{"relationName": {"type": "str", "required": true}}} />
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}}} />
 
 ### `get_feature_column_type`
 
@@ -502,7 +488,322 @@ Read a feature's PostgreSQL type from the cached relation schema.
 
 **Parameters**
 
-<TypeTable type={{"relationName": {"type": "str", "required": true}, "feature": {"type": "str", "required": true}}} />
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "str", "required": true, "description": "Existing relation column selected for the query."}}} />
+
+## `backend/routes/getDataFromDB/query_rows.py`
+
+Single-feature and selected-row database query modes.
+
+### `getDBdata_singleCol`
+
+```python
+async def getDBdata_singleCol(relationName: str, feature: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, targetDate: Optional[str]=None, aggregate_by_location: bool=False, include_geometry: bool=True, order_by_id: bool=True) -> QueryResult
+```
+
+Query one feature with optional geography, date, and aggregation filters.
+
+Returns a list of row-oriented map records and an optional typed failure.
+The legacy empty-result path supplies one zero-valued placeholder polygon.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "str", "required": true, "description": "Existing relation column selected for the query."}, "filterBy": {"type": "Optional[List[str]]", "required": true, "description": "Column names parsed from the legacy equality-filter query argument."}, "filterValue": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter values paired positionally with `filterBy`."}, "startDate": {"type": "Optional[str]", "required": true, "description": "Inclusive range start in `YYYY-MM-DD` format, for example `2020-01-01`."}, "endDate": {"type": "Optional[str]", "required": true, "description": "Inclusive range end in `YYYY-MM-DD` format, for example `2020-12-31`."}, "aggregation_level": {"type": "Optional[str]", "required": false, "description": "Optional aggregation-level equality filter for supported queries.", "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Requested report or snapshot date in `YYYY-MM-DD` format, for example `2022-06-01`.", "default": "None"}, "aggregate_by_location": {"type": "bool", "required": false, "description": "When `True` and `latitude`/`longitude` exist, aggregate rows per `(latitude, longitude)` using `MAX` for cumulative features or `SUM` for incremental features instead of returning every daily row.", "default": "False"}, "include_geometry": {"type": "bool", "required": false, "description": "When `False` and `latitude`/`longitude` exist, omit the `geometry` column from `SELECT`.", "default": "True"}, "order_by_id": {"type": "bool", "required": false, "description": "When `False`, skip `ORDER BY id` on unordered point queries.", "default": "True"}}} />
+
+### `getDBdata_allCols`
+
+```python
+async def getDBdata_allCols(relationName: str, targetDate: Optional[str]=None, startDate: Optional[str]=None, endDate: Optional[str]=None, selected_columns: Optional[list[str]]=None, row_limit: Optional[int]=None) -> QueryResult
+```
+
+Return all or selected relation columns, selecting report dates when present.
+
+With no date filter, only the latest `datenstand` or `date` snapshot
+is selected. Date objects are serialized to `YYYY-MM-DD` strings. When
+`row_limit` is supplied, one extra row is requested so callers receive an
+accurate `is_truncated` flag without an extra `COUNT(*)` query.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Requested report or snapshot date in `YYYY-MM-DD` format, for example `2022-06-01`.", "default": "None"}, "startDate": {"type": "Optional[str]", "required": false, "description": "Inclusive range start in `YYYY-MM-DD` format, for example `2020-01-01`.", "default": "None"}, "endDate": {"type": "Optional[str]", "required": false, "description": "Inclusive range end in `YYYY-MM-DD` format, for example `2020-12-31`.", "default": "None"}, "selected_columns": {"type": "Optional[list[str]]", "required": false, "description": "Optional list of column names to project instead of `SELECT *`.", "default": "None"}, "row_limit": {"type": "Optional[int]", "required": false, "description": "Optional maximum number of rows to return; `None` returns all rows.", "default": "None"}}} />
+
+### `getDBdata_selectedCols`
+
+```python
+async def getDBdata_selectedCols(relationName: str, features: list[str], row_limit: int | None, filterBy: list[str] | None=None, filterValue: list[str] | None=None) -> QueryResult
+```
+
+Return only the requested columns for generic charts.
+
+For bounded requests, one extra row is requested so callers can warn about
+truncation without an additional `COUNT(*)` query. A `None` limit is the
+explicitly requested unbounded debug mode. Tables with an `id` column
+retain their stable database order; other tables use the returned row order.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "features": {"type": "list[str]", "required": true, "description": "Comma-separated names of columns requested in the response."}, "row_limit": {"type": "int | None", "required": true, "description": "Maximum number of selected-column rows to return."}, "filterBy": {"type": "list[str] | None", "required": false, "description": "Parsed equality-filter column names.", "default": "None"}, "filterValue": {"type": "list[str] | None", "required": false, "description": "Values paired positionally with the filter columns.", "default": "None"}}} />
+
+## `backend/routes/getDataFromDB/query_aggregates.py`
+
+Count, grouped count, distinct value, and range query modes.
+
+### `getDBdata_singleColCount`
+
+```python
+async def getDBdata_singleColCount(relationName, feature, filterBy, filterValue) -> QueryResult
+```
+
+Count rows per feature value after applying optional equality filters.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "Any", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "Any", "required": true, "description": "Existing relation column selected for the query."}, "filterBy": {"type": "Any", "required": true, "description": "Column names parsed from the legacy equality-filter query argument."}, "filterValue": {"type": "Any", "required": true, "description": "Equality-filter values paired positionally with `filterBy`."}}} />
+
+### `getDBdata_groupedCount`
+
+```python
+async def getDBdata_groupedCount(relationName: str, feature: str, groupBy: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]]) -> QueryResult
+```
+
+Return counts grouped by a geographic feature and one category.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "str", "required": true, "description": "Existing relation column selected for the query."}, "groupBy": {"type": "str", "required": true, "description": "Secondary category column used for grouped counts."}, "filterBy": {"type": "Optional[List[str]]", "required": true, "description": "Column names parsed from the legacy equality-filter query argument."}, "filterValue": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter values paired positionally with `filterBy`."}}} />
+
+### `getDBdata_singleColUnique`
+
+```python
+async def getDBdata_singleColUnique(relationName, feature) -> QueryResult
+```
+
+Return distinct feature values; `date` yields calendar years instead.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "Any", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "Any", "required": true, "description": "Existing relation column selected for the query."}}} />
+
+### `getDBdata_singleColMinMax`
+
+```python
+async def getDBdata_singleColMinMax(relationName, feature) -> QueryResult
+```
+
+Return `min_val` and `max_val` or a categorized query failure.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "Any", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "Any", "required": true, "description": "Existing relation column selected for the query."}}} />
+
+## `backend/routes/getDataFromDB/query_series.py`
+
+Legacy numbered-column and monthly relation query modes.
+
+### `getDBdata_multiCol`
+
+```python
+async def getDBdata_multiCol(relationName: str, feature: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, row_limit: Optional[int]=None) -> QueryResult
+```
+
+Query a numbered feature series for legacy multi-month chart views.
+
+The result contains one geometry array and parallel feature arrays.
+Monthly suitability relations are queried separately; an empty result
+retains the legacy placeholder geometry with no feature values.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "str", "required": true, "description": "Existing relation column selected for the query."}, "filterBy": {"type": "Optional[List[str]]", "required": true, "description": "Column names parsed from the legacy equality-filter query argument."}, "filterValue": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter values paired positionally with `filterBy`."}, "startDate": {"type": "Optional[str]", "required": true, "description": "Inclusive range start in `YYYY-MM-DD` format, for example `2020-01-01`."}, "endDate": {"type": "Optional[str]", "required": true, "description": "Inclusive range end in `YYYY-MM-DD` format, for example `2020-12-31`."}, "aggregation_level": {"type": "Optional[str]", "required": false, "description": "Optional aggregation-level equality filter for supported queries.", "default": "None"}, "row_limit": {"type": "Optional[int]", "required": false, "description": "Optional maximum number of rows returned per query; `1` uses a primary-key lookup across subsequent monthly suitability tables.", "default": "None"}}} />
+
+## `backend/routes/getDataFromDB/query_grid.py`
+
+Compact map-grid queries and WKT grid geometry conversion.
+
+### `_extract_grid_corners_into`
+
+```python
+def _extract_grid_corners_into(geometry: str, row_idx: int, lats: np.ndarray, lngs: np.ndarray) -> None
+```
+
+Parse four WKT polygon corners directly into preallocated coordinate arrays.
+
+**Parameters**
+
+<TypeTable type={{"geometry": {"type": "str", "required": true, "description": "WKT polygon string for one spatial grid cell."}, "row_idx": {"type": "int", "required": true, "description": "Target row index in `lats` and `lngs`."}, "lats": {"type": "np.ndarray", "required": true, "description": "Preallocated `(N, 4)` float64 latitude corner array."}, "lngs": {"type": "np.ndarray", "required": true, "description": "Preallocated `(N, 4)` float64 longitude corner array."}}} />
+
+### `_grid_geometry_points`
+
+```python
+def _grid_geometry_points(geometry: str) -> tuple[tuple[float, float], ...]
+```
+
+Return the first four unique WKT polygon corners as `(lat, lng)`.
+
+**Parameters**
+
+<TypeTable type={{"geometry": {"type": "str", "required": true, "description": "WKT polygon with longitude-latitude coordinate pairs."}}} />
+
+### `_default_grid_feature`
+
+```python
+def _default_grid_feature(column_names: list[str], column_types: dict[str, str]) -> str
+```
+
+Choose a stable numeric value column for a compact-grid bootstrap.
+
+**Parameters**
+
+<TypeTable type={{"column_names": {"type": "list[str]", "required": true, "description": "Column names in source order."}, "column_types": {"type": "dict[str, str]", "required": true, "description": "PostgreSQL type names corresponding to the selected columns."}}} />
+
+### `_build_base_grid_conditions`
+
+```python
+def _build_base_grid_conditions(relationName: str, column_names: list[str], filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, targetDate: Optional[str]=None) -> tuple[list[sql.Composed], list]
+```
+
+Build shared spatial/temporal WHERE predicates without feature null-filtering.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "column_names": {"type": "list[str]", "required": true, "description": "Column names present in `relationName`."}, "filterBy": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter column names."}, "filterValue": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter values paired with `filterBy`."}, "startDate": {"type": "Optional[str]", "required": true, "description": "Inclusive date range start in `YYYY-MM-DD` format."}, "endDate": {"type": "Optional[str]", "required": true, "description": "Inclusive date range end in `YYYY-MM-DD` format."}, "aggregation_level": {"type": "Optional[str]", "required": false, "description": "Optional aggregation-level equality filter.", "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Snapshot date in `YYYY-MM-DD` format.", "default": "None"}}} />
+
+### `CachedGridGeometry`
+
+```python
+@dataclass(frozen=True, slots=True)
+class CachedGridGeometry
+```
+
+Compact NumPy-backed grid cell geometry cached once per relation/filter scope.
+
+**Attributes & Schema Fields**
+
+<TypeTable type={{"ids_bytes": {"type": "bytes", "required": true, "description": "Little-endian serialized row identifier bytes."}, "id_type": {"type": "Literal['int32', 'float64']", "required": true, "description": "Element type used for `ids_bytes` (`int32` or `float64`)."}, "id_digest": {"type": "int", "required": true, "description": "CRC32 digest of `ids_bytes` for verifying value-slice alignment."}, "coords_bytes": {"type": "bytes", "required": true, "description": "Little-endian float32 coordinate buffer matching `geometry_mode`."}, "geometry_mode": {"type": "GridGeometryMode", "required": true, "description": "Selected lossless packing layout (`uniform-nw`, `bounds`, or `corners`)."}, "cell_size": {"type": "list[float]", "required": true, "description": "Reference cell angular height and width `[lat, lng]` in degrees."}, "row_count": {"type": "int", "required": true, "description": "Number of grid cells in the cached geometry."}, "header": {"type": "list[str]", "required": true, "description": "Column names exposed by the source PostgreSQL relation."}}} />
+
+### `_fetch_grid_tuples`
+
+```python
+async def _fetch_grid_tuples(query: sql.Composed, params: Sequence[object], fetch_size: int=20000) -> list[tuple]
+```
+
+Stream SQL tuples via a server-side cursor without constructing row dicts.
+
+**Parameters**
+
+<TypeTable type={{"query": {"type": "sql.Composed", "required": true, "description": "Parameterized SQL SELECT statement."}, "params": {"type": "Sequence[object]", "required": true, "description": "Bound SQL values in placeholder order."}, "fetch_size": {"type": "int", "required": false, "description": "Number of rows fetched per server-side cursor batch.", "default": "20000"}}} />
+
+### `_encode_ids_buffer`
+
+```python
+def _encode_ids_buffer(ids: Sequence[int] | np.ndarray) -> tuple[bytes, Literal['int32', 'float64'], int]
+```
+
+Serialize row IDs to little-endian int32 (or float64 when outside int32 bounds).
+
+**Parameters**
+
+<TypeTable type={{"ids": {"type": "Sequence[int] | np.ndarray", "required": true, "description": "Integer database row identifiers in query order."}}} />
+
+### `_pack_geometry_arrays`
+
+```python
+def _pack_geometry_arrays(raw_rows: Sequence[tuple], has_id: bool, header: list[str], *, geometry_col_idx: int | None=None) -> CachedGridGeometry
+```
+
+Convert raw `(id?, geometry)` SQL tuples into lossless binary grid geometry.
+
+Automatically selects the smallest exact representation:
+- `uniform-nw` (`float32[N, 2]`): axis-aligned uniform cells at any resolution
+- `bounds` (`float32[N, 4]`): axis-aligned variable-resolution cells
+- `corners` (`float32[N, 8]`): rotated or non-axis-aligned quad cells
+
+**Parameters**
+
+<TypeTable type={{"raw_rows": {"type": "Sequence[tuple]", "required": true, "description": "Raw SQL tuples containing `(id, geometry)` or `(geometry,)`."}, "has_id": {"type": "bool", "required": true, "description": "Whether each tuple starts with a database primary-key `id`."}, "header": {"type": "list[str]", "required": true, "description": "Column names present in the queried relation."}, "geometry_col_idx": {"type": "int | None", "required": false, "description": "Optional explicit tuple index for the geometry column.", "default": "None"}}} />
+
+### `_coerce_float32`
+
+```python
+def _coerce_float32(value: object) -> float
+```
+
+Convert a database scalar into float or NaN so missing values stay distinct from zero.
+
+**Parameters**
+
+<TypeTable type={{"value": {"type": "object", "required": true, "description": "Raw database cell scalar value."}}} />
+
+### `_pack_values_array`
+
+```python
+def _pack_values_array(raw_rows: Sequence[tuple], has_id: bool, *, compute_digest: bool=True, value_col_idx: int | None=None) -> tuple[bytes, list[float], int, int]
+```
+
+Serialize feature scalars into little-endian float32 bytes and compute finite bounds.
+
+**Parameters**
+
+<TypeTable type={{"raw_rows": {"type": "Sequence[tuple]", "required": true, "description": "Raw SQL tuples containing `(id, feature)` or `(feature,)`."}, "has_id": {"type": "bool", "required": true, "description": "Whether each tuple starts with a database primary-key `id`."}, "compute_digest": {"type": "bool", "required": false, "description": "Whether to hash row IDs into a CRC32 alignment digest.", "default": "True"}, "value_col_idx": {"type": "int | None", "required": false, "description": "Optional explicit tuple index for the feature column.", "default": "None"}}} />
+
+### `encode_binary_grid_frame`
+
+```python
+def encode_binary_grid_frame(*, relation_name: str, header: list[str], part: GridBinaryPart, row_count: int, geometry_mode: GridGeometryMode, cell_size: list[float], id_type: Literal['int32', 'float64'], id_digest: int, ids_bytes: bytes=b'', coords_bytes: bytes=b'', values_bytes: bytes=b'', feature_name: str='', feature_range: Sequence[float]=(0.0, 0.0)) -> bytes
+```
+
+Assemble one `ICVGRID2` binary frame with 8-byte aligned payload offsets.
+
+**Parameters**
+
+<TypeTable type={{"relation_name": {"type": "str", "required": true, "description": "PostgreSQL relation name queried for this frame."}, "header": {"type": "list[str]", "required": true, "description": "Column names exposed by the queried relation."}, "part": {"type": "GridBinaryPart", "required": true, "description": "Payload slice encoded in this frame (`geometry`, `values`, or `full`)."}, "row_count": {"type": "int", "required": true, "description": "Number of grid cells represented by the frame."}, "geometry_mode": {"type": "GridGeometryMode", "required": true, "description": "Coordinate packing layout (`uniform-nw`, `bounds`, or `corners`)."}, "cell_size": {"type": "list[float]", "required": true, "description": "Reference cell angular dimensions `[lat, lng]` in degrees."}, "id_type": {"type": "Literal['int32', 'float64']", "required": true, "description": "Element type used for `ids_bytes` (`int32` or `float64`)."}, "id_digest": {"type": "int", "required": true, "description": "CRC32 digest of the row ID array for alignment checks."}, "ids_bytes": {"type": "bytes", "required": false, "description": "Optional little-endian row identifier bytes.", "default": "b''"}, "coords_bytes": {"type": "bytes", "required": false, "description": "Optional little-endian float32 coordinate bytes.", "default": "b''"}, "values_bytes": {"type": "bytes", "required": false, "description": "Optional little-endian float32 feature value bytes.", "default": "b''"}, "feature_name": {"type": "str", "required": false, "description": "Queried numeric feature column name.", "default": "''"}, "feature_range": {"type": "Sequence[float]", "required": false, "description": "Finite `[min, max]` bounds for the feature values.", "default": "(0.0, 0.0)"}}} />
+
+### `_grid_geometry_cache_key`
+
+```python
+def _grid_geometry_cache_key(relationName: str, filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, targetDate: Optional[str]=None) -> str
+```
+
+Build the shared cache key for compact grid geometry.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "filterBy": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter column names."}, "filterValue": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter values paired with `filterBy`."}, "startDate": {"type": "Optional[str]", "required": true, "description": "Inclusive date range start in `YYYY-MM-DD` format."}, "endDate": {"type": "Optional[str]", "required": true, "description": "Inclusive date range end in `YYYY-MM-DD` format."}, "aggregation_level": {"type": "Optional[str]", "required": false, "description": "Optional aggregation-level equality filter.", "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Requested report or snapshot date in `YYYY-MM-DD` format.", "default": "None"}}} />
+
+### `get_or_build_grid_geometry`
+
+```python
+async def get_or_build_grid_geometry(relationName: str, column_names: list[str], filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, targetDate: Optional[str]=None) -> CachedGridGeometry
+```
+
+Return cached binary grid geometry for a relation and base filter scope.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "column_names": {"type": "list[str]", "required": true, "description": "Column names present in `relationName`."}, "filterBy": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter column names."}, "filterValue": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter values paired with `filterBy`."}, "startDate": {"type": "Optional[str]", "required": true, "description": "Inclusive date range start in `YYYY-MM-DD` format."}, "endDate": {"type": "Optional[str]", "required": true, "description": "Inclusive date range end in `YYYY-MM-DD` format."}, "aggregation_level": {"type": "Optional[str]", "required": false, "description": "Optional aggregation-level equality filter.", "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Requested report or snapshot date in `YYYY-MM-DD` format.", "default": "None"}}} />
+
+### `_query_full_grid_and_cache_geometry`
+
+```python
+async def _query_full_grid_and_cache_geometry(*, relationName: str, column_names: list[str], feature: str, geom_key: str, has_id: bool, where_clause: sql.Composed, params: list) -> tuple[CachedGridGeometry, bytes, list[float]]
+```
+
+Fetch `(id?, geometry, feature)` in one scan and populate the geometry cache.
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "column_names": {"type": "list[str]", "required": true, "description": "Column names present in `relationName`."}, "feature": {"type": "str", "required": true, "description": "Numeric feature column queried alongside geometry."}, "geom_key": {"type": "str", "required": true, "description": "Deterministic geometry cache key."}, "has_id": {"type": "bool", "required": true, "description": "Whether the relation includes a primary-key `id` column."}, "where_clause": {"type": "sql.Composed", "required": true, "description": "Parameterized SQL WHERE clause."}, "params": {"type": "list", "required": true, "description": "Bound SQL values in placeholder order."}}} />
+
+### `getDBdata_mapGridV2`
+
+```python
+async def getDBdata_mapGridV2(relationName: str, feature: str, part: GridBinaryPart, filterBy: Optional[List[str]], filterValue: Optional[List[str]], startDate: Optional[str], endDate: Optional[str], aggregation_level: Optional[str]=None, targetDate: Optional[str]=None) -> QueryResult
+```
+
+Return an `ICVGRID2` binary frame for `part` (`geometry`, `values`, or `full`).
+
+**Parameters**
+
+<TypeTable type={{"relationName": {"type": "str", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "feature": {"type": "str", "required": true, "description": "Numeric feature column (ignored when `part == \"geometry\"`)."}, "part": {"type": "GridBinaryPart", "required": true, "description": "Payload slice to emit: `geometry`, `values`, or `full`."}, "filterBy": {"type": "Optional[List[str]]", "required": true, "description": "Column names parsed from the legacy equality-filter query argument."}, "filterValue": {"type": "Optional[List[str]]", "required": true, "description": "Equality-filter values paired positionally with `filterBy`."}, "startDate": {"type": "Optional[str]", "required": true, "description": "Inclusive range start in `YYYY-MM-DD` format."}, "endDate": {"type": "Optional[str]", "required": true, "description": "Inclusive range end in `YYYY-MM-DD` format."}, "aggregation_level": {"type": "Optional[str]", "required": false, "description": "Optional aggregation-level equality filter.", "default": "None"}, "targetDate": {"type": "Optional[str]", "required": false, "description": "Requested report or snapshot date in `YYYY-MM-DD` format.", "default": "None"}}} />
 
 ## `backend/routes/getDataFromDB/route_getColumnNamesDB.py`
 
@@ -525,7 +826,7 @@ params = GetColumnNamesParams(relationName="observations")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "RelationName", "required": true}}} />
+<TypeTable type={{"relationName": {"type": "RelationName", "required": true, "description": "PostgreSQL relation name selected for this operation."}}} />
 
 ### `getColumnNamesDB`
 
@@ -539,7 +840,7 @@ params = GetColumnNamesParams(relationName="observations")
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 404"]}>
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 404", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
 Successful response with list of column names
@@ -592,6 +893,19 @@ The named relation does not exist.
 ```json
 {
   "error": "Table 'missing_table' does not exist in the database."
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while inspecting relation columns.
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
 }
 ```
 
@@ -662,6 +976,7 @@ async def getListOfRelationsDB() -> Response
 
 Return a name-to-name JSON map of public relations.
 
-Application and extension relations in `HIDDEN_RELATIONS` are omitted.
+Application and extension relations in `HIDDEN_RELATIONS` and private
+upload staging relations are omitted.
 This is a dataset-discovery filter, not an authorization check for other
 endpoints that accept a relation name.

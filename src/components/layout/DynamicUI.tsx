@@ -6,10 +6,13 @@ import { DiseaseSidebar } from "./SidebarLeft";
 import { UIContextProvider, useUIContext } from "../contexts/UIContext";
 import { LayoutSizesT } from '@/app/const_store';
 import { useEffect, useMemo } from "react";
+import dynamic from "next/dynamic";
 import NavbarLeft from "./NavbarLeft";
-import FpsIndicator from "./FpsIndicator";
 import DemoModeDialog from "./DemoModeDialog";
 import DisclaimerDialog from "./DisclaimerDialog";
+import PlausibleAnalytics from "../PlausibleAnalytics";
+
+const FpsIndicator = dynamic(() => import("./FpsIndicator"), { ssr: false });
 
 /**
  * Props for the application-wide navigation and dialog shell.
@@ -61,7 +64,7 @@ export default function DynamicUI({ children, layoutSizes }: DynamicUIProps) {
         <UpdateLayoutSizes newSizes={adjustedLayoutSizes} />
         <div id="app-shell" className="flex h-screen" style={{ paddingLeft: adjustedLayoutSizes.leftNavbarWidth }}>
           {<DiseaseSidebar />}
-          <div className="flex-1 ">
+          <div className="min-w-0 flex-1">
             <NavbarTop navLinks={Nav_LINKS_TOP()} isOpen={true} />
             {isLeftNavbar && (<NavbarLeft navLinks={Nav_LINKS_LEFT()} isOpen={false} />)}
             {children}
@@ -70,6 +73,7 @@ export default function DynamicUI({ children, layoutSizes }: DynamicUIProps) {
         {isPerformanceIndicator && <FpsIndicator />}
         <DemoModeDialog />
         <DisclaimerDialog />
+        <PlausibleAnalytics />
       </UIContextProvider>
     </>
   )

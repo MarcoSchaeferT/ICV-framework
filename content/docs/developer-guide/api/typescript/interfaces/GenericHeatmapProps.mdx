@@ -1,0 +1,313 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: GenericHeatmapProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Combined props accepted by [GenericHeatmap](../functions/GenericHeatmap).
+Extends [BaseHeatmapProps](BaseHeatmapProps) and [GenericDatasetHeatmapProps](GenericDatasetHeatmapProps).
+
+## Extends
+
+- [`BaseHeatmapProps`](BaseHeatmapProps)
+- [`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps)
+
+## Properties
+
+### chartName
+
+> **chartName**: `string`
+
+Stable chart/container identifier.
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`chartName`](BaseHeatmapProps#chartname)
+
+***
+
+### xLabel?
+
+> `optional` **xLabel?**: `string`
+
+Optional display label for the X axis.
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`xLabel`](BaseHeatmapProps#xlabel)
+
+***
+
+### yLabel?
+
+> `optional` **yLabel?**: `string`
+
+Optional display label for the Y axis.
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`yLabel`](BaseHeatmapProps#ylabel)
+
+***
+
+### valueLabel?
+
+> `optional` **valueLabel?**: `string`
+
+Optional display label for the color-scale legend and tooltip metric.
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`valueLabel`](BaseHeatmapProps#valuelabel)
+
+***
+
+### isLinked?
+
+> `optional` **isLinked?**: `boolean`
+
+Controls whether the heatmap participates in cross-view linking
+(`selectedCell` sync and `onClickEvent`/`onHoverEvent` callbacks).
+
+#### Default Value
+
+```ts
+true
+```
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`isLinked`](BaseHeatmapProps#islinked)
+
+***
+
+### colorScheme?
+
+> `optional` **colorScheme?**: `"interpolateInferno"` \| `"interpolateBlues"` \| `"interpolateCividis"` \| `"interpolateGreens"` \| `"interpolateMagma"` \| `"interpolateRdBu"` \| `"interpolateTurbo"` \| `"interpolateViridis"` \| `"interpolateYlOrRd"` \| `"interpolateBrBG"` \| `"interpolateBuGn"` \| `"interpolateBuPu"` \| `"interpolateCool"` \| `"interpolateCubehelixDefault"` \| `"interpolateGnBu"` \| `"interpolateGreys"` \| `"interpolateOrRd"` \| `"interpolateOranges"` \| `"interpolatePRGn"` \| `"interpolatePiYG"` \| `"interpolatePlasma"` \| `"interpolatePuBu"` \| `"interpolatePuBuGn"` \| `"interpolatePuOr"` \| `"interpolatePuRd"` \| `"interpolatePurples"` \| `"interpolateRainbow"` \| `"interpolateRdGy"` \| `"interpolateRdPu"` \| `"interpolateRdYlBu"` \| `"interpolateRdYlGn"` \| `"interpolateReds"` \| `"interpolateSinebow"` \| `"interpolateSpectral"` \| `"interpolateWarm"` \| `"interpolateYlGn"` \| `"interpolateYlGnBu"` \| `"interpolateYlOrBr"`
+
+Sequential or diverging D3 color scheme.
+
+#### Default Value
+
+```ts
+"interpolateMagma"
+```
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`colorScheme`](BaseHeatmapProps#colorscheme)
+
+***
+
+### valueDomain?
+
+> `optional` **valueDomain?**: \[`number`, `number`\]
+
+Optional fixed `[min, max]` domain for the color scale.
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`valueDomain`](BaseHeatmapProps#valuedomain)
+
+***
+
+### showColorLegend?
+
+> `optional` **showColorLegend?**: `boolean`
+
+Renders the horizontal D3 gradient legend above the matrix.
+
+#### Default Value
+
+```ts
+true
+```
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`showColorLegend`](BaseHeatmapProps#showcolorlegend)
+
+***
+
+### cellPadding?
+
+> `optional` **cellPadding?**: `number`
+
+Band-scale inner padding between cells (`0..0.4`).
+
+#### Default Value
+
+```ts
+0.08
+```
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`cellPadding`](BaseHeatmapProps#cellpadding)
+
+***
+
+### selectedCell?
+
+> `optional` **selectedCell?**: \{ `x`: `string` \| `number`; `y`: `string` \| `number`; \} \| `null`
+
+Optional controlled selected cell coordinates (`{ x, y }`, active when `isLinked` is `true`).
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`selectedCell`](BaseHeatmapProps#selectedcell)
+
+***
+
+### onClickEvent?
+
+> `optional` **onClickEvent?**: (`cell`) => `void`
+
+External click handler invoked with the selected cell or `null` when deselected.
+
+#### Parameters
+
+##### cell
+
+[`HeatmapDatum`](HeatmapDatum) \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`onClickEvent`](BaseHeatmapProps#onclickevent)
+
+***
+
+### onHoverEvent?
+
+> `optional` **onHoverEvent?**: (`cell`) => `void`
+
+External hover handler invoked with the hovered cell or `null` on pointer leave.
+
+#### Parameters
+
+##### cell
+
+[`HeatmapDatum`](HeatmapDatum) \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`BaseHeatmapProps`](BaseHeatmapProps).[`onHoverEvent`](BaseHeatmapProps#onhoverevent)
+
+***
+
+### dataURL?
+
+> `optional` **dataURL?**: `string`
+
+Encoded database API URL produced by `apiRoutes.fetchDbData`.
+
+#### Default Value
+
+```ts
+""
+```
+
+#### Inherited from
+
+[`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps).[`dataURL`](GenericDatasetHeatmapProps#dataurl)
+
+***
+
+### relationName?
+
+> `optional` **relationName?**: `string`
+
+Optional database relation name (used directly or combined with column selectors).
+
+#### Inherited from
+
+[`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps).[`relationName`](GenericDatasetHeatmapProps#relationname)
+
+***
+
+### xKey?
+
+> `optional` **xKey?**: `string`
+
+Column name mapped to the X axis when parsing database records.
+
+#### Default Value
+
+```ts
+"x"
+```
+
+#### Inherited from
+
+[`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps).[`xKey`](GenericDatasetHeatmapProps#xkey)
+
+***
+
+### yKey?
+
+> `optional` **yKey?**: `string`
+
+Column name mapped to the Y axis when parsing database records.
+
+#### Default Value
+
+```ts
+"y"
+```
+
+#### Inherited from
+
+[`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps).[`yKey`](GenericDatasetHeatmapProps#ykey)
+
+***
+
+### valueKey?
+
+> `optional` **valueKey?**: `string`
+
+Column name mapped to the numeric cell value when parsing database records.
+
+#### Default Value
+
+```ts
+"value"
+```
+
+#### Inherited from
+
+[`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps).[`valueKey`](GenericDatasetHeatmapProps#valuekey)
+
+***
+
+### showControls?
+
+> `optional` **showControls?**: `boolean`
+
+Toggles the X / Y / Value / Color toolbar (defaults to `true` in `ChartDatasetProvider` explorer mode).
+
+#### Inherited from
+
+[`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps).[`showControls`](GenericDatasetHeatmapProps#showcontrols)
+
+***
+
+### rowLimit?
+
+> `optional` **rowLimit?**: `number` \| `null`
+
+Maximum number of rows requested when querying via `relationName` or `ChartDatasetProvider`.
+
+#### Inherited from
+
+[`GenericDatasetHeatmapProps`](GenericDatasetHeatmapProps).[`rowLimit`](GenericDatasetHeatmapProps#rowlimit)

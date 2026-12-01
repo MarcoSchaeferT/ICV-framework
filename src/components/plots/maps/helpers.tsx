@@ -1,86 +1,13 @@
 import * as d3 from 'd3';
 import * as GEOjson from 'geojson';
-
-
-/**
- * A substring filter can contain one value or several alternatives.
- *
- * @example
- * ```ts
- * import type { MapStringFilter } from "@/framework";
- *
- * const vectorNames: MapStringFilter = ["albopictus", "aegypti"];
- * ```
- */
-export type MapStringFilter = string | string[];
-
-/**
- * Normalizes an optional string or string array into non-empty filters.
- *
- * @param filter - One substring, alternatives, or no filter.
- * @returns Truthy string values in their original order; an empty array if disabled.
- */
-export function getActiveStringFilters(filter?: MapStringFilter): string[] {
-    const filters = Array.isArray(filter) ? filter : [filter];
-    return filters.filter((value): value is string => Boolean(value));
-}
-
-/**
- * Determines whether a value passes optional include and exclude substring
- * filters. Multiple values in either filter use OR semantics.
- *
- * @param value - String to test; matching is case-sensitive.
- * @param includeFilter - Allowed substrings; omitted or empty values allow all.
- * @param excludeFilter - Rejected substrings; any match takes precedence.
- * @returns `true` when no exclusion matches and at least one inclusion matches,
- * or when the inclusion filter is disabled.
- */
-export function passesStringFilters(
-    value: string,
-    includeFilter?: MapStringFilter,
-    excludeFilter?: MapStringFilter
-): boolean {
-    const includeFilters = getActiveStringFilters(includeFilter);
-    const excludeFilters = getActiveStringFilters(excludeFilter);
-
-    return !excludeFilters.some((filter) => value.includes(filter)) &&
-        (includeFilters.length === 0 || includeFilters.some((filter) => value.includes(filter)));
-}
-
-/**
- * Determines whether a dataset key passes both include and exclude
- * substring filters.
- *
- * Used by the dataset-selection dropdown to reduce the visible list to
- * only those datasets relevant to the current showcase or view.
- *
- * @param key            - The dataset key (relation name) to test.
- * @param includeFilter  - A single substring **or** an array of substrings.
- *                         The key must contain **at least one** non-empty
- *                         substring to pass. An empty string, empty array,
- *                         or `undefined` disables the include filter.
- * @param excludeFilter  - A single substring **or** an array of substrings.
- *                         If the key contains at least one non-empty substring
- *                         it is excluded regardless of the include filter.
- *                         An empty string, empty array, or `undefined` disables
- *                         the exclude filter.
- * @returns `true` if the dataset should be shown in the UI.
- *
- * @example
- * ```ts
- * isDatasetIncluded("t_2024_albopictus_predictions", "albopictus", "?");  // true
- * isDatasetIncluded("t_2024_aegypti_predictions",    "albopictus", "?");  // false
- * isDatasetIncluded("t_2024_albopictus_debug?",       "albopictus", "?"); // false (excluded)
- * isDatasetIncluded("anything",                       "",           "");  // true  (no filter)
- * ```
- */
-export function isDatasetIncluded(
-    key: string,
-    includeFilter?: MapStringFilter,
-    excludeFilter?: MapStringFilter
-): boolean {
-    return passesStringFilters(key, includeFilter, excludeFilter);
-}
+import { toFiniteNumberOrNull } from '../shared/chartMetadata';
+import { computeGridCellKeyFromTopLeft } from './deck/binaryGridCodec';
+export {
+    getActiveStringFilters,
+    passesStringFilters,
+    isDatasetIncluded,
+    type MapStringFilter,
+} from './stringFilters';
 
 
 /**
@@ -105,12 +32,16 @@ export function getMinMaxFeature(data: { feature: number }[]): [number, number] 
     let min = Infinity;
     let max = -Infinity;
     data.forEach((d: any) => {
-        const value = Number(d.feature);
+        const value = toFiniteNumberOrNull(d?.feature);
+        if (value === null) return;
         if (value < min) min = value;
         if (value > max) max = value;
     });
-   if (min == max) 
-   {
+    if (!Number.isFinite(min) || !Number.isFinite(max)) {
+        return [0, 0];
+    }
+    if (min == max) 
+    {
         min = 0;
         max = max;
     }
@@ -179,7 +110,7 @@ export function snapToGrid(coords:{lat: number, lng: number}, gridCellDims:{lat:
  * Used by spatial bucket indexing to accelerate collision queries ($O(1)$ lookup).
  *
  * @see {@link useGridDataParser} for populating spatial cell maps.
- * @see {@link useWebGLGridLayer} for raster grid rendering using cell index lookups.
+ * @see {@link useDeckGridLayer} for raster grid rendering using cell index lookups.
  *
  * @example
  * ```ts
@@ -187,17 +118,9 @@ export function snapToGrid(coords:{lat: number, lng: number}, gridCellDims:{lat:
  * ```
  */
 export function getGridCellIndex(coords:{lat: number, lng: number}, gridCellDims:{lat:number, lng: number}) {
-    
     // snap coordinates to grid
     const { topLeft: { lat: gridLat, lng: gridLng } } = snapToGrid(coords, gridCellDims);
-
-    // calculate grid cell index
-    let a = Math.floor((gridLng+180) / gridCellDims.lng);
-    let b = Math.floor((gridLat+90) / gridCellDims.lat);
-   
-    let rowCnt = Math.ceil(180 / gridCellDims.lat); // number of rows in the grid
-    let gridCell = a * rowCnt + b; // key for unique grid cell identification
-    return gridCell;
+    return computeGridCellKeyFromTopLeft(gridLat, gridLng, gridCellDims.lat, gridCellDims.lng);
 }
 
 /**

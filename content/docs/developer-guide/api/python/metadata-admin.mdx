@@ -33,7 +33,7 @@ Return the localized metadata table identifier for `lang` (`'en'` or `'de'`).
 
 **Parameters**
 
-<TypeTable type={{"lang": {"type": "str", "required": true}}} />
+<TypeTable type={{"lang": {"type": "str", "required": true, "description": "Metadata language code `en` or `de`."}}} />
 
 ### `_alter_column_type`
 
@@ -117,7 +117,7 @@ params = ColumnMetadataQueryParams(relationName="observations", lang="en")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "RelationName", "required": true}, "lang": {"type": "LangCode", "required": false, "default": "'en'"}}} />
+<TypeTable type={{"relationName": {"type": "RelationName", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "lang": {"type": "LangCode", "required": false, "description": "Metadata language code `en` or `de`.", "default": "'en'"}}} />
 
 ### `ColumnMetadataUpsertPayload`
 
@@ -138,13 +138,13 @@ lang="en",
 datatype="float",
 dimension="°C",
 description="Ambient temperature",
-availability=1,
+availability=True,
 )
 ```
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "RelationName", "required": true}, "columnName": {"type": "str", "required": false, "description": "Target column name within the relation.", "default": "Field(min_length=1)"}, "lang": {"type": "LangCode", "required": false, "default": "'en'"}, "datatype": {"type": "str", "required": false, "description": "Logical datatype key ('string', 'float', 'int', 'date').", "default": "'string'"}, "dimension": {"type": "Optional[str]", "required": false, "description": "Physical unit or dimension string.", "default": "''"}, "description": {"type": "Optional[str]", "required": false, "description": "Human-readable description.", "default": "''"}, "availability": {"type": "int", "required": false, "description": "Availability flag (0 or 1).", "default": "0"}}} />
+<TypeTable type={{"relationName": {"type": "RelationName", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "columnName": {"type": "str", "required": true, "description": "Target column name within the relation."}, "lang": {"type": "LangCode", "required": false, "description": "Metadata language code `en` or `de`.", "default": "'en'"}, "datatype": {"type": "str", "required": false, "description": "Logical datatype key ('string', 'float', 'int', 'date').", "default": "'string'"}, "dimension": {"type": "Optional[str]", "required": false, "description": "Physical unit or dimension string.", "default": "''"}, "description": {"type": "Optional[str]", "required": false, "description": "Human-readable description.", "default": "''"}, "availability": {"type": "bool", "required": false, "description": "Availability flag indicating whether the column is enabled for visualization.", "default": "False"}}} />
 
 ### `ColumnMetadataBulkItem`
 
@@ -163,13 +163,13 @@ columnName="temperature",
 datatype="float",
 dimension="°C",
 description="Ambient temperature",
-availability=1,
+availability=True,
 )
 ```
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"columnName": {"type": "str", "required": false, "description": "Target column name within the relation.", "default": "Field(min_length=1)"}, "datatype": {"type": "str", "required": false, "description": "Logical datatype key ('string', 'float', 'int', 'date').", "default": "'string'"}, "dimension": {"type": "Optional[str]", "required": false, "description": "Physical unit or dimension string.", "default": "''"}, "description": {"type": "Optional[str]", "required": false, "description": "Human-readable description.", "default": "''"}, "availability": {"type": "int", "required": false, "description": "Availability flag (0 or 1).", "default": "0"}}} />
+<TypeTable type={{"columnName": {"type": "str", "required": true, "description": "Target column name within the relation."}, "datatype": {"type": "str", "required": false, "description": "Logical datatype key ('string', 'float', 'int', 'date').", "default": "'string'"}, "dimension": {"type": "Optional[str]", "required": false, "description": "Physical unit or dimension string.", "default": "''"}, "description": {"type": "Optional[str]", "required": false, "description": "Human-readable description.", "default": "''"}, "availability": {"type": "bool", "required": false, "description": "Availability flag indicating whether the column is enabled for visualization.", "default": "False"}}} />
 
 ### `ColumnMetadataBulkUpsertPayload`
 
@@ -194,7 +194,7 @@ columns=[
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "RelationName", "required": true}, "lang": {"type": "LangCode", "required": false, "default": "'en'"}, "columns": {"type": "list[ColumnMetadataBulkItem]", "required": false, "default": "Field(default_factory=list, description='List of column metadata items.')"}}} />
+<TypeTable type={{"relationName": {"type": "RelationName", "required": true, "description": "PostgreSQL relation name selected for this operation."}, "lang": {"type": "LangCode", "required": false, "description": "Metadata language code `en` or `de`.", "default": "'en'"}, "columns": {"type": "list[ColumnMetadataBulkItem]", "required": false, "description": "List of column metadata items.", "default": "[]"}}} />
 
 ### `get_column_metadata`
 
@@ -208,7 +208,7 @@ columns=[
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500"]}>
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
 Array of column metadata row objects ordered by `id`.
@@ -224,7 +224,7 @@ Array of column metadata row objects ordered by `id`.
     "datatype": "float",
     "dimension": "%",
     "description": "Forecasted habitat suitability for August 2026",
-    "availability": 1
+    "availability": true
   }
 ]
 ```
@@ -246,6 +246,19 @@ Missing `relationName` or unsupported `lang`.
 <Tab value="HTTP 500">
 
 Database query error.
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while querying column metadata.
 
 - **Content-Type:** `application/json`
 
@@ -300,13 +313,13 @@ HTTP 400 (invalid parameters) or HTTP 500 (database error).
   "datatype": "int",
   "dimension": "counts",
   "description": "Reported dengue serotype sequence count",
-  "availability": 1
+  "availability": true
 }
 ```
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500"]}>
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
 Upsert succeeded and column type aligned.
@@ -337,6 +350,19 @@ Missing JSON body, required fields, or invalid `lang`.
 <Tab value="HTTP 500">
 
 Database error or incompatible `ALTER TABLE ... TYPE` cast.
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while updating column metadata.
 
 - **Content-Type:** `application/json`
 
@@ -391,7 +417,7 @@ or `{"error": ...}` with HTTP 400 / 500 on validation or cast failure.
       "datatype": "int",
       "dimension": "counts",
       "description": "Reported dengue serotype sequence count",
-      "availability": 1
+      "availability": true
     }
   ]
 }
@@ -399,7 +425,7 @@ or `{"error": ...}` with HTTP 400 / 500 on validation or cast failure.
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500"]}>
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
 Bulk replacement succeeded.
@@ -430,6 +456,19 @@ Missing JSON body, missing `relationName`, or invalid `columns` array.
 <Tab value="HTTP 500">
 
 Database error or incompatible `ALTER TABLE ... TYPE` cast.
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while replacing column metadata.
 
 - **Content-Type:** `application/json`
 
@@ -483,7 +522,7 @@ params = DeleteRelationParams(relationName="old_dataset")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "RelationName", "required": true}}} />
+<TypeTable type={{"relationName": {"type": "RelationName", "required": true, "description": "PostgreSQL relation name selected for this operation."}}} />
 
 ### `list_relations`
 
@@ -493,7 +532,7 @@ params = DeleteRelationParams(relationName="old_dataset")
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200"]}>
+<Tabs items={["HTTP 200", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
 Array of unprotected relation summaries ordered by `table_name`.
@@ -510,6 +549,19 @@ Array of unprotected relation summaries ordered by `table_name`.
 ```
 
 </Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while listing relations.
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
 </Tabs>
 
 ```python
@@ -518,10 +570,11 @@ Array of unprotected relation summaries ordered by `table_name`.
 async def list_relations() -> Response
 ```
 
-List unprotected public tables with approximate row counts.
+List user-managed public tables with approximate row counts.
 
 The route includes regular and partitioned tables. When PostgreSQL's
 estimate is zero, it tries `COUNT(*)` and uses zero if that query fails.
+Private upload staging relations are omitted.
 
 ### `delete_relation`
 
@@ -535,7 +588,7 @@ estimate is zero, it tries `COUNT(*)` and uses zero if that query fails.
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200", "HTTP 400", "HTTP 403", "HTTP 500"]}>
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 403", "HTTP 500", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
 Relation and associated metadata rows deleted (or already absent).
@@ -565,7 +618,7 @@ Missing `relationName` query parameter.
 </Tab>
 <Tab value="HTTP 403">
 
-Relation is in `PROTECTED_TABLES` (`User`, `Test`, `column_metadata_en`, `column_metadata_de`).
+Relation is in `PROTECTED_TABLES` (`User`, `Test`, `column_metadata_en`, `column_metadata_de`) or is a private upload staging relation.
 
 - **Content-Type:** `application/json`
 
@@ -589,6 +642,19 @@ Database error while dropping the relation.
 ```
 
 </Tab>
+<Tab value="HTTP 503">
+
+Database unavailable while dropping the relation.
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
+}
+```
+
+</Tab>
 </Tabs>
 
 ```python
@@ -600,8 +666,9 @@ async def delete_relation() -> Response
 Drop an unprotected relation and its dependent objects with CASCADE.
 
 The route then removes localized column metadata and invalidates cached
-relation data. Missing `relationName` returns 400; protected names
-return 403. The `DROP TABLE IF EXISTS` statement accepts an absent table.
+relation data. Missing `relationName` returns 400; protected names and
+private upload staging relations return 403. The `DROP TABLE IF EXISTS`
+statement accepts an absent table.
 
 ## `backend/routes/setEntryToTable/route_setEntryToTable.py`
 
@@ -624,7 +691,7 @@ params = SetEntryParams(relationName="feedback_csv")
 
 **Attributes & Schema Fields**
 
-<TypeTable type={{"relationName": {"type": "RelationName", "required": true}}} />
+<TypeTable type={{"relationName": {"type": "RelationName", "required": true, "description": "PostgreSQL relation name selected for this operation."}}} />
 
 ### `setEntryToTable`
 
@@ -638,7 +705,7 @@ params = SetEntryParams(relationName="feedback_csv")
 
 **OpenAPI Responses**
 
-<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 404"]}>
+<Tabs items={["HTTP 200", "HTTP 400", "HTTP 500", "HTTP 404", "HTTP 503"]}>
 <Tab value="HTTP 200">
 
 Data successfully inserted into the table
@@ -660,7 +727,7 @@ Bad request - missing or invalid parameters
 
 ```json
 {
-  "ERROR": "<string>"
+  "error": "<string>"
 }
 ```
 
@@ -673,7 +740,7 @@ Internal server error during data insertion
 
 ```json
 {
-  "ERROR": "Error inserting data into table: invalid input syntax"
+  "error": "Error inserting data into table: invalid input syntax"
 }
 ```
 
@@ -686,7 +753,20 @@ The named relation does not exist.
 
 ```json
 {
-  "ERROR": "Table 'missing_table' does not exist. Please create the table first."
+  "error": "Table 'missing_table' does not exist. Please create the table first."
+}
+```
+
+</Tab>
+<Tab value="HTTP 503">
+
+Database unavailable during table write.
+
+- **Content-Type:** `application/json`
+
+```json
+{
+  "error": "<string>"
 }
 ```
 
@@ -736,4 +816,4 @@ Create the `page_visits` table, logging creation failures.
 async def ensure_page_visits_exists()
 ```
 
-Create `page_visits` when absent from the public relation list.
+Create `page_visits` when absent from the public schema.

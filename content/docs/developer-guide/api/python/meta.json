@@ -6,6 +6,7 @@
     "query-routes",
     "upload-pipeline",
     "processing-analytics",
-    "metadata-admin"
+    "metadata-admin",
+    "pdb-structures"
   ]
 }

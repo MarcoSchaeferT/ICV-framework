@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { apiRoutes } from "@/app/api_routes";
+import { clearCacheForUrl, useGetJSONData } from "@/app/hooks/useFetchAndCache";
 import { useUIContext } from "@/components/contexts/UIContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
  *   datatype: "int",
  *   dimension: "observations",
  *   description: "Aedes albopictus observations",
- *   availability: 1,
+ *   availability: true,
  * };
  * ```
  */
@@ -41,8 +42,8 @@ interface ColumnMeta {
   dimension: string;
   /** Localized explanation of the field. */
   description: string;
-  /** Backend availability marker for the column. */
-  availability: number;
+  /** Whether the column is enabled for visualization. */
+  availability: boolean;
 }
 
 const DATATYPE_OPTIONS = ["string", "float", "int", "date"];
@@ -64,121 +65,103 @@ export default function MetadataEditorPage() {
   const { setIsDemoModeDialogOpen, demoMode, configReady } = useUIContext();
 
   // ── state ──────────────────────────────────────────────────────────
-  const [relations, setRelations] = useState<string[]>([]);
   const [selectedRelation, setSelectedRelation] = useState("");
   const [lang, setLang] = useState<"en" | "de">(locale === "de" ? "de" : "en");
-  const [rows, setRows] = useState<ColumnMeta[]>([]);
+  const [draft, setDraft] = useState<{ key: string; rows: ColumnMeta[] } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
+  // ── load relations list, DB columns, and saved metadata via shared cache ──
+  const [isLoadingRelations, rawRelations] = useGetJSONData(apiRoutes.GET_LIST_OF_DATASETS);
+  const relations = useMemo(() => {
+    if (
+      isLoadingRelations ||
+      !rawRelations ||
+      typeof rawRelations !== "object" ||
+      Array.isArray(rawRelations) ||
+      rawRelations.error
+    ) {
+      return [];
+    }
+    return Object.keys(rawRelations)
+      .filter((n) => n !== "User" && n !== "Test" && !n.startsWith("column_metadata_"))
+      .sort();
+  }, [isLoadingRelations, rawRelations]);
 
-  // ── load relations list ────────────────────────────────────────────
-  useEffect(() => {
-    fetch(apiRoutes.GET_LIST_OF_DATASETS)
-      .then(async (r) => {
-        const data = await r.json();
-        if (!r.ok) {
-          throw new Error(data?.error || `HTTP ${r.status}`);
-        }
-        return data;
-      })
-      .then((data) => {
-        if (data && typeof data === "object") {
-          const names = Object.keys(data).filter(
-            (n) => n !== "User" && n !== "Test" && !n.startsWith("column_metadata_")
-          );
-          setRelations(names.sort());
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setFeedback({ type: "error", msg: err instanceof Error ? err.message : "Failed to load datasets" });
-      });
-  }, []);
+  const columnsUrl = selectedRelation
+    ? apiRoutes.fetchDbColumnNames({ relationName: selectedRelation })
+    : "";
+  const metadataUrl = selectedRelation
+    ? apiRoutes.columnMetadata({ relationName: selectedRelation, lang })
+    : "";
 
-  // ── build rows from DB columns + saved metadata ───────────────────
-  const buildRows = useCallback(
-    (dbCols: string[], savedMeta: ColumnMeta[]) => {
-      const savedMap = new Map(savedMeta.map((m) => [m.columnName, m]));
+  const [isLoadingColumns, rawColumns] = useGetJSONData(columnsUrl, Boolean(selectedRelation));
+  const [isLoadingMetadata, rawMetadata] = useGetJSONData(metadataUrl, Boolean(selectedRelation));
+  const loading = Boolean(selectedRelation) && (isLoadingColumns || isLoadingMetadata);
 
-      const result: ColumnMeta[] = dbCols.map((col) => {
-        const saved = savedMap.get(col);
-        if (saved) return saved;
+  const selectionKey = selectedRelation ? `${selectedRelation}:${lang}` : "";
 
-        // Fallback for columns without saved metadata
-        return {
-          columnName: col,
-          datatype: "string",
-          dimension: "",
-          description: "",
-          availability: 0,
-        };
-      });
+  const loadedRows = useMemo<ColumnMeta[]>(() => {
+    if (!selectedRelation || loading) return [];
+    if (!Array.isArray(rawColumns) || !Array.isArray(rawMetadata)) return [];
 
-      setRows(result);
-    },
-    []
-  );
+    const dbCols = (rawColumns as unknown as string[]).filter((c) => c !== "id");
+    const savedMeta: ColumnMeta[] = (
+      rawMetadata as unknown as Array<{
+        column_name: string;
+        datatype: string;
+        dimension?: string | null;
+        description?: string | null;
+        availability?: boolean;
+      }>
+    ).map((d) => ({
+      columnName: d.column_name,
+      datatype: d.datatype,
+      dimension: d.dimension ?? "",
+      description: d.description ?? "",
+      availability: Boolean(d.availability),
+    }));
 
-  // ── load metadata + columns when relation or lang changes ─────────
-  useEffect(() => {
-    if (!selectedRelation) return;
-    const controller = new AbortController();
+    const savedMap = new Map(savedMeta.map((m) => [m.columnName, m]));
+    return dbCols.map((col) => {
+      const saved = savedMap.get(col);
+      if (saved) return saved;
+      return {
+        columnName: col,
+        datatype: "string",
+        dimension: "",
+        description: "",
+        availability: false,
+      };
+    });
+  }, [selectedRelation, loading, rawColumns, rawMetadata]);
 
-    const fetchAll = async () => {
-      try {
-        setFeedback(null);
-        // Fetch column names for the relation
-        const colsRes = await fetch(
-          apiRoutes.fetchDbColumnNames({ relationName: selectedRelation }),
-          { signal: controller.signal }
-        );
-        const allCols: any = await colsRes.json();
-        if (!colsRes.ok || !Array.isArray(allCols)) {
-          const errDetail = allCols?.error || `Failed to fetch columns (HTTP ${colsRes.status})`;
-          throw new Error(errDetail);
-        }
-        const dbCols = allCols.filter((c: string) => c !== "id");
+  const rows = draft?.key === selectionKey ? draft.rows : loadedRows;
 
-        // Fetch existing saved metadata
-        const metaRes = await fetch(
-          apiRoutes.columnMetadata({ relationName: selectedRelation, lang: lang as "en" | "de" }),
-          { signal: controller.signal }
-        );
-        const metaData: any = await metaRes.json();
-        if (!metaRes.ok || !Array.isArray(metaData)) {
-          const errDetail = metaData?.error || `Failed to fetch column metadata (HTTP ${metaRes.status})`;
-          throw new Error(errDetail);
-        }
-        const savedMeta: ColumnMeta[] = Array.isArray(metaData)
-          ? metaData.map((d) => ({
-              columnName: d.column_name,
-              datatype: d.datatype,
-              dimension: d.dimension ?? "",
-              description: d.description ?? "",
-              availability: d.availability ?? 0,
-            }))
-          : [];
+  const loadError = useMemo<string | null>(() => {
+    if (!isLoadingRelations && rawRelations.error) {
+      return rawRelations.error;
+    }
+    if (selectedRelation && !loading) {
+      if (rawColumns.error) return rawColumns.error;
+      if (!Array.isArray(rawColumns)) return "Failed to fetch columns";
+      if (rawMetadata.error) return rawMetadata.error;
+      if (!Array.isArray(rawMetadata)) return "Failed to fetch column metadata";
+    }
+    return null;
+  }, [isLoadingRelations, rawRelations, selectedRelation, loading, rawColumns, rawMetadata]);
 
-        if (!controller.signal.aborted) buildRows(dbCols, savedMeta);
-      } catch (e: any) {
-        if (!controller.signal.aborted) {
-          console.error(e);
-          setFeedback({ type: "error", msg: e instanceof Error ? e.message : String(e) });
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    };
-
-    void fetchAll();
-    return () => controller.abort();
-  }, [selectedRelation, lang, buildRows]);
+  const displayedFeedback = feedback ?? (loadError ? { type: "error" as const, msg: loadError } : null);
 
   // ── update a single field ──────────────────────────────────────────
-  const updateRow = (idx: number, field: keyof ColumnMeta, value: string | number) => {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)));
+  const updateRow = <K extends keyof ColumnMeta>(idx: number, field: K, value: ColumnMeta[K]) => {
+    setDraft((prev) => {
+      const base = prev?.key === selectionKey ? prev.rows : loadedRows;
+      return {
+        key: selectionKey,
+        rows: base.map((r, i) => (i === idx ? { ...r, [field]: value } : r)),
+      };
+    });
   };
 
   // ── save all ───────────────────────────────────────────────────────
@@ -203,12 +186,14 @@ export default function MetadataEditorPage() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        clearCacheForUrl(metadataUrl);
+        clearCacheForUrl(apiRoutes.getDatasetsMetadata({ LANGID: lang }));
         setFeedback({ type: "success", msg: t("saveSuccess") });
       } else {
         setFeedback({ type: "error", msg: data.error || t("saveError") });
       }
-    } catch (e: any) {
-      setFeedback({ type: "error", msg: e.message });
+    } catch (e: unknown) {
+      setFeedback({ type: "error", msg: e instanceof Error ? e.message : t("saveError") });
     } finally {
       setSaving(false);
     }
@@ -229,7 +214,6 @@ export default function MetadataEditorPage() {
             <label className="text-sm font-medium text-gray-600">{t("relation")}</label>
             <Select value={selectedRelation} onValueChange={(value) => {
               setSelectedRelation(value);
-              setLoading(true);
               setFeedback(null);
             }}>
               <SelectTrigger className="w-72">
@@ -251,7 +235,6 @@ export default function MetadataEditorPage() {
             <Select value={lang} onValueChange={(value) => {
               setLang(value as "en" | "de");
               if (selectedRelation) {
-                setLoading(true);
                 setFeedback(null);
               }
             }}>
@@ -275,15 +258,15 @@ export default function MetadataEditorPage() {
         </div>
 
         {/* Feedback */}
-        {feedback && (
+        {displayedFeedback && (
           <div
             className={`mb-4 rounded-md p-3 text-sm ${
-              feedback.type === "success"
+              displayedFeedback.type === "success"
                 ? "bg-green-50 text-green-700 border border-green-200"
                 : "bg-red-50 text-red-700 border border-red-200"
             }`}
           >
-            {feedback.msg}
+            {displayedFeedback.msg}
           </div>
         )}
 
@@ -351,8 +334,8 @@ export default function MetadataEditorPage() {
                       <td className="px-3 py-2 text-center">
                         <input
                           type="checkbox"
-                          checked={row.availability === 1}
-                          onChange={(e) => updateRow(idx, "availability", e.target.checked ? 1 : 0)}
+                          checked={row.availability}
+                          onChange={(e) => updateRow(idx, "availability", e.target.checked)}
                           className="h-4 w-4 accent-purple-700"
                         />
                       </td>

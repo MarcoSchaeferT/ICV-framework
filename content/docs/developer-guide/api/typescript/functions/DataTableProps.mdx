@@ -1,0 +1,68 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: DataTableProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+> **DataTableProps**(`relationName`, `targetDate?`, `rowKeyColumn?`, `cardProps?`, `onClickEvent?`, `selectedRowColumn?`, `selectedRowValue?`, `rowLimit?`): [`DataTableProps`](../interfaces/DataTableProps)
+
+Creates a complete data-table configuration object matching the framework's props-builder pattern.
+
+## Parameters
+
+### relationName
+
+`string`
+
+Public database relation whose current snapshot populates the table.
+
+### targetDate?
+
+`string`
+
+Optional date filter for relations with dated snapshots.
+
+### rowKeyColumn?
+
+`string` = `"id"`
+
+Column containing a unique, stable row key.
+
+### cardProps?
+
+[`CardPropsClass`](../interfaces/CardPropsClass)
+
+Optional card presentation configuration.
+
+### onClickEvent?
+
+(`row`, `rowKey`) => `void`
+
+Optional row-click handler.
+
+### selectedRowColumn?
+
+`string`
+
+Column used to match an external selection.
+
+### selectedRowValue?
+
+`string` \| `number`
+
+Value to locate in `selectedRowColumn`.
+
+### rowLimit?
+
+`number`
+
+Maximum rows requested from `/api/getDataFromDB` (`-1` for unbounded).
+
+## Returns
+
+[`DataTableProps`](../interfaces/DataTableProps)
+
+A DataTableProps configuration object accepted via `tableProps`, `props`, or spread JSX props.

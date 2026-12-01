@@ -7,9 +7,9 @@ title: PieChartProps
 
 ***
 
-> **PieChartProps**(`chartName`, `data?`, `locale?`, `translations?`, `isDummyMode?`, `dataURL?`, `feature?`, `dataMode?`, `rowLimit?`): [`PieChartProps`](../interfaces/PieChartProps)
+> **PieChartProps**(`chartName`, `data?`, `isDummyMode?`, `isLinked?`): [`PieChartProps`](../interfaces/PieChartProps)
 
-Creates a complete categorical pie-chart configuration object with defaults.
+Creates a standard categorical pie-chart configuration object.
 
 ## Parameters
 
@@ -21,68 +21,24 @@ Stable chart/container identifier.
 
 ### data?
 
-`object`[] = `[]`
+[`PieChartDatum`](../type-aliases/PieChartDatum)[] = `[]`
 
-Category labels and numeric values to visualize.
-
-### locale?
-
-`string` = `"en"`
-
-Locale for number and label formatting.
-
-### translations?
-
-`any` = `{}`
-
-`next-intl` translator instance for the chart namespace.
+Discrete category/value records or `ChartPoint[]`.
 
 ### isDummyMode?
 
 `boolean` = `false`
 
-Whether to render bundled demonstration data.
+Renders built-in demonstration records when `true`.
 
-### dataURL?
+### isLinked?
 
-`string` = `""`
+`boolean` = `true`
 
-Encoded database API URL.
-
-### feature?
-
-`string` = `""`
-
-Target feature identifier for extraction.
-
-### dataMode?
-
-`"linked"` \| `"generic"` = `"linked"`
-
-`linked` uses supplied categories; `generic` uses the shared dataset chart.
-
-### rowLimit?
-
-`number` \| `null`
-
-Optional maximum rows for generic mode.
+Enables cross-view selection highlights and interaction callbacks.
 
 ## Returns
 
 [`PieChartProps`](../interfaces/PieChartProps)
 
-Configuration object accepted by `PieChartComponent`.
-
-## Example
-
-```tsx
-import { PieChartProps } from "@/framework";
-
-const chartConfig = PieChartProps(
-  "serotype-piechart",
-  [{ name: "DENV-1", value: 120 }, { name: "DENV-2", value: 85 }],
-  "en",
-  {},
-  true
-);
-```
+Standard pie-chart props object ready for [PieChartComponent](PieChart).

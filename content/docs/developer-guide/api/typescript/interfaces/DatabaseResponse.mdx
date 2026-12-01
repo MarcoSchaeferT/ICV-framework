@@ -7,15 +7,16 @@ title: DatabaseResponse
 
 ***
 
-Legacy TypeScript envelope for database reads from Flask.
+Legacy shape used by the generic JSON hook for database and other endpoints.
 
 ## Remarks
 
-The `response` member varies by backend task and is currently untyped. Narrow
-it at the consumer boundary. This interface does not precisely model all
-runtime states: `/api/getDataFromDB` can send `error: null` on success, and
-`useGetJSONData` can return an empty object before a response or `{ error }`
-after a failed request. Check those states before reading required fields.
+Use `DatabaseQueryResponse` and `isDatabaseQueryResponse` from
+`@/app/db_query_contract` for the validated `/api/getDataFromDB` envelope.
+This loose interface remains for existing consumers of `useGetJSONData`,
+which also reads unrelated JSON endpoints and can return an empty object or
+`{ error }`. Those states do not satisfy its required fields; guard them
+before accessing `relationName`, `header`, or `response`.
 
 ## Example
 
@@ -26,7 +27,7 @@ const mosquitoResponse: DatabaseResponse = {
   relationName: "world_mosquitos_2014_2025_gdf_mosquito_amount",
   header: ["id", "species", "mosquito_amount"],
   response: [{ id: 42, species: "albopictus", mosquito_amount: 18 }],
-  error: "",
+  error: null,
 };
 ```
 
@@ -58,6 +59,30 @@ Task-dependent records or aggregate values returned by Flask.
 
 ### error
 
-> **error**: `string`
+> **error**: `string` \| `null`
 
-Legacy string error field; the database route may return `null` on success.
+Error text, or `null` on a successful database query.
+
+***
+
+### httpStatus?
+
+> `optional` **httpStatus?**: `number`
+
+HTTP status code attached to non-2xx error responses, when available.
+
+***
+
+### isTruncated?
+
+> `optional` **isTruncated?**: `boolean`
+
+Whether a bounded selected-column response omitted later rows.
+
+***
+
+### rowLimit?
+
+> `optional` **rowLimit?**: `number` \| `null`
+
+Applied selected-column limit, or `null` when unbounded or not applicable.

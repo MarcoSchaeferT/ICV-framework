@@ -7,29 +7,23 @@ title: BarchartProps
 
 ***
 
-Configuration contract for `BarchartComponent`.
-
-## Remarks
-
-The component retrieves database data and localized metadata through `useGetJSONData`, then participates in linked
-selection through `InterfaceContext`.
+Configuration contract for [BarchartComponent](../functions/BarChart) (standard branch).
 
 ## Example
 
 ```tsx
-import { apiRoutes, type BarchartProps } from "@/framework";
+import { BarChart, BarchartProps } from "@/framework";
 
-// Replace the relation name with one available in your deployment.
-const props: BarchartProps = {
-  chartName: "regional-incidence-barchart",
-  dataURL: apiRoutes.fetchDbData({
-    relationName: "dengue_serotypes",
-    feature: "cases",
-  }),
-  locale: "en",
-  isDummyMode: false,
-};
+const barConfig = BarchartProps("regional-incidence-barchart");
+barConfig.onClickEvent = (point) => console.log(point.x, point.y);
+
+<BarChart chartProps={barConfig} />;
 ```
+
+## Extends
+
+- [`CartesianAxisProps`](CartesianAxisProps)
+- [`StandardOnlyChartProps`](StandardOnlyChartProps)
 
 ## Properties
 
@@ -39,35 +33,153 @@ const props: BarchartProps = {
 
 Stable chart/container identifier.
 
-***
+#### Inherited from
 
-### dataURL
-
-> **dataURL**: `string`
-
-URL produced by `apiRoutes.fetchDbData`.
+[`CartesianAxisProps`](CartesianAxisProps).[`chartName`](CartesianAxisProps#chartname)
 
 ***
 
-### locale?
+### xLabel?
 
-> `optional` **locale?**: `string`
+> `optional` **xLabel?**: `string`
 
-Locale used for value and metadata formatting.
+Optional custom X-axis label.
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`xLabel`](CartesianAxisProps#xlabel)
+
+***
+
+### yLabel?
+
+> `optional` **yLabel?**: `string`
+
+Optional custom Y-axis label.
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`yLabel`](CartesianAxisProps#ylabel)
+
+***
+
+### isLinked?
+
+> `optional` **isLinked?**: `boolean`
+
+Enables cross-view selection highlights and click/hover callbacks.
 
 #### Default Value
 
 ```ts
-"en"
+true
 ```
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`isLinked`](CartesianAxisProps#islinked)
 
 ***
 
-### translations?
+### selectedXval?
 
-> `optional` **translations?**: `any`
+> `optional` **selectedXval?**: `string` \| `number` \| [`xValSelection`](xValSelection)
 
-`next-intl` translator for chart labels and tooltips.
+Externally controlled X value (or `{ x, label }` marker) to highlight.
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`selectedXval`](CartesianAxisProps#selectedxval)
+
+***
+
+### onClickEvent?
+
+> `optional` **onClickEvent?**: (`point`) => `void`
+
+External click handler invoked with the clicked point.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint)
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`onClickEvent`](CartesianAxisProps#onclickevent)
+
+***
+
+### onHoverEvent?
+
+> `optional` **onHoverEvent?**: (`point`) => `void`
+
+External hover handler invoked with the hovered point or `null` on pointer leave.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint) \| `null`
+
+#### Returns
+
+`void`
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`onHoverEvent`](CartesianAxisProps#onhoverevent)
+
+***
+
+### yDomain?
+
+> `optional` **yDomain?**: \[`number`, `number`\]
+
+Optional fixed numeric `[min, max]` extent for the Y axis.
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`yDomain`](CartesianAxisProps#ydomain)
+
+***
+
+### xTickFormatter?
+
+> `optional` **xTickFormatter?**: (`value`) => `string`
+
+Optional X-axis tick label formatter (e.g. abbreviated state names).
+
+#### Parameters
+
+##### value
+
+`string` \| `number`
+
+#### Returns
+
+`string`
+
+#### Inherited from
+
+[`CartesianAxisProps`](CartesianAxisProps).[`xTickFormatter`](CartesianAxisProps#xtickformatter)
+
+***
+
+### data?
+
+> `optional` **data?**: [`ChartPoint`](ChartPoint)[]
+
+Externally prepared chart points.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`data`](StandardOnlyChartProps#data)
 
 ***
 
@@ -75,7 +187,7 @@ Locale used for value and metadata formatting.
 
 > `optional` **isDummyMode?**: `boolean`
 
-Uses bundled demonstration data instead of the backend.
+Renders built-in demonstration records.
 
 #### Default Value
 
@@ -83,18 +195,42 @@ Uses bundled demonstration data instead of the backend.
 false
 ```
 
-***
+#### Inherited from
 
-### dataMode?
-
-> `optional` **dataMode?**: `"linked"` \| `"generic"`
-
-Selects the reusable row-oriented chart adapter used by layout templates.
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isDummyMode`](StandardOnlyChartProps#isdummymode)
 
 ***
 
-### rowLimit?
+### isLoading?
 
-> `optional` **rowLimit?**: `number` \| `null`
+> `optional` **isLoading?**: `boolean`
 
-Maximum number of generic dataset rows rendered before truncation.
+Direct data-loading state forwarded from external fetch wrappers inside `interaction.tsx`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`isLoading`](StandardOnlyChartProps#isloading)
+
+***
+
+### errorMessage?
+
+> `optional` **errorMessage?**: `string`
+
+Error from an external data or metadata request.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`errorMessage`](StandardOnlyChartProps#errormessage)
+
+***
+
+### featureDescription?
+
+> `optional` **featureDescription?**: `string`
+
+Optional metric description displayed in tooltips when using external `data`.
+
+#### Inherited from
+
+[`StandardOnlyChartProps`](StandardOnlyChartProps).[`featureDescription`](StandardOnlyChartProps#featuredescription)

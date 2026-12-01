@@ -2,6 +2,7 @@
 
 import { useGetJSONData } from '@/app/hooks/useFetchAndCache';
 import { apiRoutes } from '@/app/api_routes';
+import { isDatabaseQueryResponse } from '@/app/db_query_contract';
 import { useMemo } from "react";
 
 /**
@@ -14,16 +15,16 @@ export default function PageVisitStats() {
   const [isLoading, data] = useGetJSONData(url);
 
   const stats = useMemo(() => {
-    if (!data || (data as any).error) return [];
-
-    const responseArray = (data as any).response;
-    if (!Array.isArray(responseArray)) return [];
+    if (!isDatabaseQueryResponse(data) || data.error !== null || !Array.isArray(data.response)) return [];
 
     const pageStats = new Map<string, { totalVisits: number; uniqueUsers: Set<string> }>();
 
-    responseArray.forEach((row: any) => {
-      const path = row.page_path || "/";
-      const sessionId = row.session_id || "unknown";
+    data.response.forEach((row: unknown) => {
+      if (row === null || typeof row !== "object" || Array.isArray(row)) return;
+      const record = row as Record<string, unknown>;
+      const path = typeof record.page_path === "string" && record.page_path ? record.page_path : "/";
+      const sessionId = typeof record.session_id === "string" && record.session_id
+        ? record.session_id : "unknown";
 
       if (!pageStats.has(path)) {
         pageStats.set(path, { totalVisits: 0, uniqueUsers: new Set() });
@@ -45,7 +46,7 @@ export default function PageVisitStats() {
   }, [data]);
 
   if (isLoading) return <div>Loading page visit statistics...</div>;
-  if (data && (data as any).error) return <div>Error loading stats: {(data as any).error}</div>;
+  if (typeof data.error === "string" && data.error) return <div>Error loading stats: {data.error}</div>;
 
   return (
     <div className="w-full mt-8 p-6 bg-white rounded-xl shadow-[0_2px_12px_rgba(0,0,0,0.08)]">

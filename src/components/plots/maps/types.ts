@@ -11,7 +11,7 @@
  * Represents an individual 2D geographical grid cell extracted from raw SQL spatial payloads (`geometry` column string).
  *
  * @see {@link useGridDataParser} for ingesting raw SQL payloads into `VisDataT`.
- * @see {@link useWebGLGridLayer} for GPU rendering consuming `VisDataT`.
+ * @see {@link useDeckGridLayer} for deck.gl (and Canvas 2D fallback) rendering consuming `VisDataT`.
  *
  * @example
  * ```ts
@@ -27,9 +27,9 @@
 export interface VisDataT {
     /** Optional polygon boundary as `[latitude, longitude]` pairs. */
     geometry?: [number, number][];
-    /** Compact north-west cell anchor used by map-grid-v1 responses. */
+    /** North-west cell anchor computed from WKT grid cells. */
     topLeft?: [number, number];
-    /** Exact `[north, south, west, east]` bounds for projection-aware compact grids. */
+    /** Exact `[north, south, west, east]` bounds for projection-aware grid cells. */
     bounds?: [number, number, number, number];
     /** Four source polygon corners as flat `[lat0,lng0,...,lat3,lng3]`. */
     corners?: [number, number, number, number, number, number, number, number];
@@ -39,90 +39,6 @@ export interface VisDataT {
     visDatIdx?: number;
     /** Database primary key row identifier */
     rowID?: number;
-}
-
-/**
- * Compact column-oriented grid response returned by `responseFormat=map-grid-v1`.
- *
- * @remarks
- * Arrays are parallel: index `i` in `id`, `feature`, and each present geometry column
- * describes the same cell. The backend emits four source polygon corners (`lat0..lng3`);
- * consumers such as {@link useGridDataParser} also accept axis-aligned bounds
- * (`north`, `south`, `west`, `east`) or legacy anchor arrays (`latitude`, `longitude`).
- * Consumers must check optional geometry columns before indexing them and narrow
- * `feature[i]` before using it as a number.
- *
- * @see {@link useGridDataParser} for conversion into {@link VisDataT} records.
- *
- * @example
- * ```ts
- * import type { MapGridResponseV1 } from "@/framework";
- *
- * const berlinHabitatGrid: MapGridResponseV1 = {
- *   format: "map-grid-v1",
- *   featureName: "mean",
- *   id: [200509],
- *   lat0: [52.5],
- *   lng0: [13.25],
- *   lat1: [52.5],
- *   lng1: [13.5],
- *   lat2: [52.25],
- *   lng2: [13.5],
- *   lat3: [52.25],
- *   lng3: [13.25],
- *   feature: [0.73],
- *   cellSize: [0.25, 0.25],
- *   anchorOffset: [0, 0],
- *   featureRange: [0.12, 0.94],
- *   rowCount: 1,
- * };
- * ```
- */
-export interface MapGridResponseV1 {
-    /** Discriminator for the compact grid transport format. */
-    format: 'map-grid-v1';
-    /** Database column represented by the compact `feature` values. */
-    featureName?: string;
-    /** Database row identifiers in column order. */
-    id: number[];
-    /** Exact per-cell bounds retain variable dimensions after reprojection. */
-    north?: number[];
-    /** Southern latitude of each cell's exact bound. */
-    south?: number[];
-    /** Western longitude of each cell's exact bound. */
-    west?: number[];
-    /** Eastern longitude of each cell's exact bound. */
-    east?: number[];
-    /** Original polygon corners, projected independently by each map CRS. */
-    lat0?: number[];
-    /** Longitude of the first source polygon corner. */
-    lng0?: number[];
-    /** Latitude of the second source polygon corner. */
-    lat1?: number[];
-    /** Longitude of the second source polygon corner. */
-    lng1?: number[];
-    /** Latitude of the third source polygon corner. */
-    lat2?: number[];
-    /** Longitude of the third source polygon corner. */
-    lng2?: number[];
-    /** Latitude of the fourth source polygon corner. */
-    lat3?: number[];
-    /** Longitude of the fourth source polygon corner. */
-    lng3?: number[];
-    /** Compatibility fields used by the first compact response revision. */
-    latitude?: number[];
-    /** Legacy per-cell longitude anchor values. */
-    longitude?: number[];
-    /** Raw feature values; null or string values require narrowing by consumers. */
-    feature: Array<number | string | null>;
-    /** `[latitude height, longitude width]` in degrees. */
-    cellSize: [number, number];
-    /** Offset from the stored latitude/longitude anchor to north-west. */
-    anchorOffset: [number, number];
-    /** Minimum and maximum numeric feature values reported by the backend. */
-    featureRange: [number, number];
-    /** Number of grid cells represented by the parallel columns. */
-    rowCount: number;
 }
 
 /**

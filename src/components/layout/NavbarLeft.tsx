@@ -61,7 +61,9 @@ export default function NavbarLeft(props: nav): JSX.Element  {
         <div className="mb-8 flex items-center">
           <Menu className="h-8 w-8 ml-0 text-white" onClick={() => { setIsPin((cur) => !cur); setIsOpen(true); }} />
         </div>
-        {props.navLinks.map((item: LINK, index) => {
+        {props.navLinks
+          .filter((item: LINK) => c.showMolVis || !item.href.startsWith('/molVis'))
+          .map((item: LINK, index) => {
             const IconComponent = item.icon;
             return (
               <motion.button

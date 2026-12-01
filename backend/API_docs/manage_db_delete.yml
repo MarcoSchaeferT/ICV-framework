@@ -5,6 +5,7 @@ description: >-
   Drops a non-protected public PostgreSQL relation with `DROP TABLE IF EXISTS
   ... CASCADE`, deletes its rows from `column_metadata_en` and
   `column_metadata_de`, and invalidates cached responses for that relation.
+  Private upload staging relations cannot be deleted through this route.
 parameters:
   - name: relationName
     in: query
@@ -38,7 +39,7 @@ responses:
               type: string
               example: "Missing required query parameter 'relationName'."
   403:
-    description: Relation is in `PROTECTED_TABLES` (`User`, `Test`, `column_metadata_en`, `column_metadata_de`).
+    description: Relation is in `PROTECTED_TABLES` (`User`, `Test`, `column_metadata_en`, `column_metadata_de`) or is a private upload staging relation.
     content:
       application/json:
         schema:
@@ -49,6 +50,15 @@ responses:
               example: "Table 'column_metadata_en' is protected and cannot be deleted."
   500:
     description: Database error while dropping the relation.
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+  503:
+    description: Database unavailable while dropping the relation.
     content:
       application/json:
         schema:

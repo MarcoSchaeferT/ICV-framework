@@ -13,7 +13,7 @@ These examples show how client components compose documented TypeScript modules.
 
 - Add `"use client"` when a component uses hooks, context, browser events, or interactive framework components.
 - Build endpoint URLs with `apiRoutes`; do not interpolate query strings manually.
-- Narrow `DatabaseResponse.response` at the component boundary before visualization code consumes it.
+- Recognize a `/api/getDataFromDB` envelope with `isDatabaseQueryResponse`, then narrow its task-dependent `response` before visualization code consumes it.
 - Render loading, error, empty, and success states separately.
 - Keep providers around the smallest subtree that needs shared state.
 
@@ -26,7 +26,7 @@ Use `apiRoutes` together with `useGetJSONData`. The hook provides request dedupl
 
 import { apiRoutes } from "@/app/api_routes";
 import { useGetJSONData } from "@/app/hooks/useFetchAndCache";
-import type { dbDATA as DatabaseResponse } from "@/app/const_store";
+import { isDatabaseQueryResponse } from "@/app/db_query_contract";
 
 interface ObservationRow {
   id: number;
@@ -50,9 +50,10 @@ export function ObservationCount() {
     features: ["id", "species", "mosquito_amount"],
     limit: 500,
   });
-  const [isLoading, data]: [boolean, DatabaseResponse] = useGetJSONData(url);
+  const [isLoading, data] = useGetJSONData(url);
 
   if (isLoading) return <p aria-live="polite">Loading observations…</p>;
+  if (!isDatabaseQueryResponse(data)) return <p role="alert">Invalid database response.</p>;
   if (data.error) return <p role="alert">Could not load observations: {data.error}</p>;
 
   const rows = Array.isArray(data.response)
@@ -69,7 +70,7 @@ Why this pattern is preferred:
 - Query values are encoded consistently.
 - Runtime validation prevents an untyped backend payload from leaking into the component tree.
 - A backend error is not confused with a valid empty result.
-- The row limit makes resource usage explicit; the displayed count is for this response, not necessarily the full relation. The current multi-column `features` path does not apply `filterBy` or `filterValue`.
+- The row limit makes resource usage explicit; the displayed count is for this response, not necessarily the full relation. Paired `filterBy` and `filterValue` fields apply to multi-column `features` requests too.
 
 ## Use the standard Vis. Interface card
 
@@ -100,6 +101,35 @@ export function ObservationCard() {
 ```
 
 Use a stable, unique `id`. The imported `ObservationCount` is the complete component from the preceding example. Do not remove the card's content boundary when a child depends on responsive chart sizing.
+
+## Compose a view page with `ViewPageShell` and `ViewCard`
+
+Full Vis. Interface pages use `ViewPageShell` and `ViewCard` from `@/components/layout/ViewComposition`. `ViewPageShell` wires `InterfaceContextProvider`, `ChartDatasetProvider`, the optional collapsible introductory banner, and the 24-column `SwapyGrid` lifecycle.
+
+```tsx
+"use client";
+
+import { ViewPageShell, ViewCard } from "@/components/layout/ViewComposition";
+import { ObservationCount } from "./ObservationCount";
+
+export function ObservationShowcasePage() {
+  return (
+    <ViewPageShell heading="Mosquito Observation Overview" viewportHeightVh={110}>
+      <ViewCard
+        id="observation-summary-card"
+        span={[5, 24]}
+        title="Mosquito observations"
+        description="First rows returned by the selected dataset"
+        footer="Source: ICV observation database"
+      >
+        <div className="p-4">
+          <ObservationCount />
+        </div>
+      </ViewCard>
+    </ViewPageShell>
+  );
+}
+```
 
 ## Share a dataset between sibling charts
 
@@ -149,6 +179,34 @@ export function ChartWorkspace() {
 ```
 
 Do not move axis selection into this context. Doing so couples otherwise independent charts and causes unnecessary rerenders. `selectedDataset` stays empty until a requested relation appears in the fetched dataset list.
+
+## Compose standard linked charts vs. generic explorer charts
+
+Use standard chart components (`LineChart`, `BarChart`, `PieChart`, `Heatmap`) when a view prepares points externally (such as showcase hooks reading `useGetJSONData`) and links selection via `selectedXval` and `onClickEvent`. Use `Generic*` chart builders only inside `ChartDatasetProvider` when users select tables and axes interactively (for example in `SidebarRight` or layout templates).
+
+```tsx
+"use client";
+
+import LinechartComponent, { LinechartProps } from "@/components/plots/linechart/linechart";
+
+export function LinkedClimateTrend({
+  selectedMonth,
+  onSelectMonth,
+}: {
+  selectedMonth: string;
+  onSelectMonth: (month: string) => void;
+}) {
+  const props = LinechartProps("climate-trend", false, [0, 100], true, [
+    { x: "Jan", y: 18, rowIndex: 0 },
+    { x: "Feb", y: 24, rowIndex: 1 },
+  ]);
+  props.yLabel = "Temperature [°C]";
+  props.selectedXval = { x: selectedMonth, label: selectedMonth };
+  props.onClickEvent = (point) => onSelectMonth(String(point.x));
+
+  return <LinechartComponent chartProps={props} />;
+}
+```
 
 ## Coordinate linked views
 

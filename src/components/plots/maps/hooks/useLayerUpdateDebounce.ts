@@ -22,11 +22,11 @@ export interface UseLayerUpdateDebounceParams {
     /** Mutable ref storing the active setTimeout handle */
     timerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
     /** Triggered when debouncing begins (activates task loading spinner) */
-    startLoading: () => void;
+    startLoading?: () => void;
     /** Triggered when debouncing completes (deactivates task loading spinner) */
-    stopLoading: () => void;
+    stopLoading?: () => void;
     /** React state dispatcher toggling layer update trigger */
-    setIsUpdate: React.Dispatch<React.SetStateAction<boolean>>;
+    setIsUpdate?: React.Dispatch<React.SetStateAction<boolean>>;
     /** Optional callback executed after the debounce delay completes */
     onDebounceComplete?: () => void;
     /**
@@ -129,15 +129,15 @@ export function useLayerUpdateDebounce({
         const runtime = runtimeRef.current;
         const delays = { ...DEFAULT_DELAYS, ...runtime.delayOverrides };
         const delay = delays[curMouseEventRef.current] ?? 100;
-        runtime.startLoading();
+        runtime.startLoading?.();
         timerRef.current = setTimeout(() => {
             timerRef.current = null;
             if (interactionActiveRef.current) return;
 
             updatePendingRef.current = false;
             const latestRuntime = runtimeRef.current;
-            latestRuntime.setIsUpdate((prev) => !prev);
-            if (latestRuntime.clearSpinnerOnComplete) latestRuntime.stopLoading();
+            latestRuntime.setIsUpdate?.((prev) => !prev);
+            if (latestRuntime.clearSpinnerOnComplete) latestRuntime.stopLoading?.();
             latestRuntime.onDebounceComplete?.();
         }, delay);
     }, [curMouseEventRef, timerRef]);
@@ -156,7 +156,7 @@ export function useLayerUpdateDebounce({
             activeInteractions.add(source);
             interactionActiveRef.current = true;
             resetTimeout(timerRef);
-            runtimeRef.current.stopLoading();
+            runtimeRef.current.stopLoading?.();
         };
         const resumePendingUpdate = (source: string) => {
             activeInteractions.delete(source);
@@ -222,7 +222,7 @@ export function useLayerUpdateDebounce({
 
     useEffect(() => () => {
         resetTimeout(timerRef);
-        runtimeRef.current.stopLoading();
+        runtimeRef.current.stopLoading?.();
     }, [timerRef]);
 }
 

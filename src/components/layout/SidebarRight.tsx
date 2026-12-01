@@ -1,15 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { PanelRight, X, Hand, Plus, Trash2, TrendingUp, BarChart3, PieChart as PieChartIcon, Map as MapIcon } from "lucide-react";
+import { PanelRight, X, Hand, Plus, Trash2, TrendingUp, BarChart3, PieChart as PieChartIcon, Map as MapIcon, Grid3X3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useUIContext } from "../contexts/UIContext";
 import CardWrapper, { CardPropsClass } from "./CardWrapper";
 import { LoadingSpinnerProvider } from "../plots/maps/utils/loadingSpinner";
-import LinechartComponent, { LinechartProps } from "@/components/plots/linechart/linechart";
-import BarchartComponent, { BarchartProps } from "@/components/plots/barchart/barchart";
-import PieChartComponent, { PieChartProps } from "@/components/plots/piechart/piechart";
+import GenericCartesianChart from "@/components/plots/cartesianChartsSetup/generic/GenericCartesianChart";
+import GenericHeatmap from "@/components/plots/heatmap/generic/GenericHeatmap";
 import LeafD3MapLayerComponent, { LeafD3MapLayerProps } from "@/components/plots/maps/LeafD3Map";
 import { useChartDataset } from "../contexts/ChartDatasetContext";
 import {
@@ -32,7 +31,7 @@ import type { Swapy } from "swapy";
  * const dengueView: ChartType = "map";
  * ```
  */
-export type ChartType = "line" | "bar" | "pie" | "map";
+export type ChartType = "line" | "bar" | "pie" | "heatmap" | "map";
 
 /** Definition of one dynamically spawned chart instance in the right sidebar. */
 interface CustomChartItem {
@@ -124,7 +123,7 @@ interface SidebarRightProps {
  * @returns A slide-out sidebar panel with Swapy-compatible chart slots and dynamic spawn controls.
  *
  * @remarks
- * Allows users to dynamically spawn new instances of line, bar, pie, and map charts into the right sidebar.
+ * Allows users to dynamically spawn new instances of line, bar, pie, heatmap, and map charts into the right sidebar.
  * Each spawned chart gets a unique Swapy slot and item ID within the shared page container.
  *
  * @example
@@ -133,7 +132,7 @@ interface SidebarRightProps {
  * ```
  */
 export default function SidebarRight({ pageId, swapyRef, className, defaultOpen = true }: SidebarRightProps) {
-  const UI_contextT = useUIContext();
+  const { isSwapy, setIsSwapy } = useUIContext();
   const {
     selectedDataset,
     setSelectedDataset,
@@ -150,6 +149,7 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
     line: 1,
     bar: 1,
     pie: 1,
+    heatmap: 1,
     map: 1,
   });
 
@@ -158,18 +158,19 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
     { id: `${pageId}-sb-line-1`, type: "line", instanceNumber: 1 },
     { id: `${pageId}-sb-bar-1`, type: "bar", instanceNumber: 1 },
     { id: `${pageId}-sb-pie-1`, type: "pie", instanceNumber: 1 },
+    { id: `${pageId}-sb-heatmap-1`, type: "heatmap", instanceNumber: 1 },
     { id: `${pageId}-sb-map-1`, type: "map", instanceNumber: 1 },
   ]);
 
   // Enable Swapy drag handles when sidebar is open on mount, and clean up on unmount
   React.useEffect(() => {
     if (defaultOpen) {
-      UI_contextT.setIsSwapy(true);
+      setIsSwapy(true);
     }
     return () => {
-      UI_contextT.setIsSwapy(false);
+      setIsSwapy(false);
     };
-  }, [defaultOpen]);
+  }, [defaultOpen, setIsSwapy]);
 
   // Whenever chartItems change, update Swapy so it scans new DOM slots
   React.useEffect(() => {
@@ -209,7 +210,7 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
           size="sm"
           onClick={() => {
             setIsOpen(true);
-            UI_contextT.setIsSwapy(true);
+            setIsSwapy(true);
           }}
           className="fixed top-4 right-0 z-[1200] h-6 w-12 rounded-l-xl shadow-md bg-[#279BBA] border-sidebar-border"
         >
@@ -243,7 +244,7 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
               size="sm"
               onClick={() => {
                 setIsOpen(false);
-                UI_contextT.setIsSwapy(false);
+                setIsSwapy(false);
               }}
               className="text-sidebar-foreground hover:bg-sidebar-accent bg-gray-700/40 rounded-full p-1.5"
             >
@@ -328,6 +329,14 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
               <Button
                 variant="secondary"
                 size="sm"
+                className="text-xs h-7 px-2.5 bg-rose-600/80 hover:bg-rose-600 text-white flex items-center gap-1 rounded-md"
+                onClick={() => spawnChartInstance("heatmap")}
+              >
+                <Plus className="w-3 h-3" /> <Grid3X3 className="w-3 h-3" /> Heatmap
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 className="text-xs h-7 px-2.5 bg-sky-600/80 hover:bg-sky-600 text-white flex items-center gap-1 rounded-md"
                 onClick={() => spawnChartInstance("map")}
               >
@@ -346,20 +355,17 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
               let title = "Chart";
 
               if (item.type === "line") {
-                const lineProps = LinechartProps(item.id);
-                lineProps.dataMode = "generic";
-                chartComponent = <LinechartComponent chartProps={lineProps} />;
+                chartComponent = <GenericCartesianChart chartName={item.id} kind="line" />;
                 title = `Line Chart ${item.instanceNumber}`;
               } else if (item.type === "bar") {
-                const barProps = BarchartProps(item.id);
-                barProps.dataMode = "generic";
-                chartComponent = <BarchartComponent chartProps={barProps} />;
+                chartComponent = <GenericCartesianChart chartName={item.id} kind="bar" />;
                 title = `Bar Chart ${item.instanceNumber}`;
               } else if (item.type === "pie") {
-                const pieProps = PieChartProps(item.id);
-                pieProps.dataMode = "generic";
-                chartComponent = <PieChartComponent ChartProps={pieProps} />;
+                chartComponent = <GenericCartesianChart chartName={item.id} kind="pie" />;
                 title = `Pie Chart ${item.instanceNumber}`;
+              } else if (item.type === "heatmap") {
+                chartComponent = <GenericHeatmap chartName={item.id} />;
+                title = `Heatmap ${item.instanceNumber}`;
               } else if (item.type === "map") {
                 title = `Map ${item.instanceNumber}`;
                 if (selectedDataset) {
@@ -407,7 +413,7 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
 
                     {/* Drag Handle — identical to SGridPlotCard handle */}
                     <div
-                      className={`handle ${UI_contextT.isSwapy ? "z-50" : "hidden"} hover:bg-amber-400 border-3 hover:text-2xl border-blue-500 hover:text-amber-50 bg-slate-300 w-10 h-10 rounded-full flex items-center justify-center`}
+                      className={`handle ${isSwapy ? "z-50" : "hidden"} hover:bg-amber-400 border-3 hover:text-2xl border-blue-500 hover:text-amber-50 bg-slate-300 w-10 h-10 rounded-full flex items-center justify-center`}
                       data-swapy-handle
                       style={{
                         position: "absolute",
@@ -441,7 +447,7 @@ export default function SidebarRight({ pageId, swapyRef, className, defaultOpen 
           {/* Footer hint */}
           <div className="p-3 border-t border-gray-600 text-center">
             <p className="text-[11px] text-gray-500">
-              {UI_contextT.isSwapy
+              {isSwapy
                 ? "Drag charts into the grid to swap"
                 : "Enable Swapy mode to drag charts"}
             </p>

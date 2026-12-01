@@ -13,13 +13,21 @@ _META_DATA_BASE: Optional[Path] = None
 
 
 def init(meta_data_base_path: Path) -> None:
-    """Initialise the module with the base metadata path from DataPaths."""
+    """Initialise the module with the base metadata path from DataPaths.
+
+    Args:
+        meta_data_base_path: Path to the metadata CSV used as a fallback source.
+    """
     global _META_DATA_BASE
     _META_DATA_BASE = meta_data_base_path
 
 
 def getMetaDataPath(lang: str) -> Path:
-    """Return the resolved path for the metadata CSV of the given language."""
+    """Return the resolved path for the metadata CSV of the given language.
+
+    Args:
+        lang: Metadata language code ``en`` or ``de``.
+    """
     if _META_DATA_BASE is None:
         raise RuntimeError("metadata_utils.init() has not been called")
     if not lang:
@@ -34,6 +42,9 @@ def loadMetadataCSV(lang: str) -> dict[str, dict]:
     column (usually ``valuename``).
 
     Returns an empty dict when the file does not exist.
+
+    Args:
+        lang: Metadata language code ``en`` or ``de``.
     """
     path: Path = getMetaDataPath(lang)
     if not os.path.exists(path):
@@ -47,5 +58,6 @@ def loadMetadataCSV(lang: str) -> dict[str, dict]:
             return {}
         column_names = [name for name in column_names if name]
         for row in reader:
+            row["availability"] = row.get("availability", "").lower() == "true"
             data[row[str(column_names[0])]] = row
     return data

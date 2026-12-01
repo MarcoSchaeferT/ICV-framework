@@ -9,7 +9,7 @@ title: useGridDataParser
 
 > **useGridDataParser**(`params`): [`UseGridDataParserResult`](../interfaces/UseGridDataParserResult)
 
-Converts a grid response into cells keyed by their spatial grid index.
+Converts a row-oriented WKT polygon response into cells keyed by their spatial grid index.
 
 ## Parameters
 
@@ -27,12 +27,9 @@ Indexed cells, parse errors, feature range, and cell dimensions.
 
 ## Remarks
 
-Accepts row-oriented WKT polygons and column-oriented `map-grid-v1` data.
-Compact geometry prefers exact corner columns, then exact bounds, then
-legacy latitude/longitude anchors. Invalid compact cells are skipped.
-Row-oriented cell dimensions come from the first polygon; compact dimensions
-come from `cellSize`. The result is memoized by raw response identity and
-writes its dimensions to `gridcellSizeRef.current` after rendering.
+Cell dimensions are measured from the first valid polygon. The result is
+memoized by raw response identity and writes its dimensions to
+`gridcellSizeRef.current` after rendering.
 
 ## Example
 

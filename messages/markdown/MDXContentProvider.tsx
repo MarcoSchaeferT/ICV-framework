@@ -4,8 +4,6 @@
  *******************************/
 import DummyContent_de from './dummyContent_de.mdx';
 import DummyContent_en from './dummyContent_en.mdx';
-import DummyFooter_de from './dummyFooter_de.mdx';
-import DummyFooter_en from './dummyFooter_en.mdx';
 
 /************************
  **** PredictionView ****
@@ -15,13 +13,9 @@ import PredictionView_mainInfo_de from './pages/PredictionView/mainInfo_de.mdx';
 // overview
 import PredictionView_mapInfo_de from './pages/PredictionView/mapInfo_de.mdx';
 import PredictionView_mapInfo_en from './pages/PredictionView/mapInfo_en.mdx';
-import PredictionView_mapInteraction_de from './pages/PredictionView/mapInteraction_de.mdx';
-import PredictionView_mapInteraction_en from './pages/PredictionView/mapInteraction_en.mdx';
 // detail view
 import PredictionView_detail_mapInfo_de from './pages/PredictionView/mapInfo_detail_de.mdx';
 import PredictionView_detail_mapInfo_en from './pages/PredictionView/mapInfo_detail_en.mdx';
-import PredictionView_detail_mapInteraction_de from './pages/PredictionView/mapInteraction_detail_de.mdx';
-import PredictionView_detail_mapInteraction_en from './pages/PredictionView/mapInteraction_detail_en.mdx';
 
 /************************
  ******** About *********
@@ -46,6 +40,8 @@ import Impressum_content_en from './pages/Impressum/en.mdx';
  ************************/
 import  Upload_requirements_en from './pages/Upload/requirements_en.mdx';
 import  Upload_requirements_de from './pages/Upload/requirements_de.mdx';
+import  UploadPDB_requirements_en from './pages/UploadPDB/requirements_en.mdx';
+import  UploadPDB_requirements_de from './pages/UploadPDB/requirements_de.mdx';
 
 /***********************
  ***** TrainingDataView *****
@@ -54,8 +50,6 @@ import TrainingDataView_mainInfo_en from './pages/TrainingDataView/mainInfo_en.m
 import TrainingDataView_mainInfo_de from './pages/TrainingDataView/mainInfo_de.mdx';
 import TrainingDataView_mapInfo_en from './pages/TrainingDataView/mapInfo_en.mdx';
 import TrainingDataView_mapInfo_de from './pages/TrainingDataView/mapInfo_de.mdx';
-import TrainingDataView_mapInteraction_en from './pages/TrainingDataView/mapInteraction_en.mdx';
-import TrainingDataView_mapInteraction_de from './pages/TrainingDataView/mapInteraction_de.mdx';
 
 /**************************
  ***** CovidWorldView *****
@@ -133,26 +127,6 @@ import SC_ENSOReference_en from './pages/ShowCases/ENSO_Suitability/cardReferenc
 import SC_ENSOReference_de from './pages/ShowCases/ENSO_Suitability/cardReferenceMap_de.mdx';
 
 /**
- * Localized MDX content rendered by a map's information and interaction cards.
- *
- * @example
- * ```tsx
- * import { MDXContentProvider, type HoverCardsContent } from "@messages/markdown/MDXContentProvider";
- *
- * const predictionCards: HoverCardsContent =
- *   MDXContentProvider.en.pages.PredictionView.overview;
- * const Information = predictionCards.Info;
- * <Information />;
- * ```
- */
-export interface HoverCardsContent {
-    /** Short explanation of the displayed data. */
-    Info: React.FC;
-    /** Map gestures and control instructions. */
-    Interaction: React.FC;
-}
-
-/**
  * Per-locale registry of compiled end-user MDX components.
  *
  * @remarks
@@ -172,8 +146,6 @@ export interface HoverCardsContent {
 export interface MDXContentProviderType {
     /** Fallback illustration for otherwise empty content panels. */
     DummyContent: React.FC;
-    /** Footer content used by information cards. */
-    FooterContent: React.FC;
     /** Content associated with application routes and showcases. */
     pages: {
         About: {
@@ -188,14 +160,17 @@ export interface MDXContentProviderType {
         Upload: {
             requirements: React.FC;
         };
+        UploadPDB: {
+            requirements: React.FC;
+        };
         PredictionView: {
             mainInfo: React.FC;
-            overview: HoverCardsContent;
-            detailView: HoverCardsContent;
+            overview: React.FC;
+            detailView: React.FC;
         };
         TrainingDataView: {
             mainInfo: React.FC;
-            map: HoverCardsContent;
+            map: React.FC;
         };
         CovidWorldView: {
             mainInfo: React.FC;
@@ -267,9 +242,7 @@ export type MDXContentProvider = MDXContentProviderType
  */
 export const MDXContentProvider: Record<string, MDXContentProviderType> = {
     "en": {
-       
         DummyContent: DummyContent_en,
-        FooterContent: DummyFooter_en,
         pages: {
             About: {
                 projectInfo: About_projectInfo_en,
@@ -283,23 +256,17 @@ export const MDXContentProvider: Record<string, MDXContentProviderType> = {
             Upload: {
                 requirements: Upload_requirements_en,
             },
+            UploadPDB: {
+                requirements: UploadPDB_requirements_en,
+            },
             PredictionView: {
                 mainInfo: PredictionView_mainInfo_en,
-                overview: {
-                    Info: PredictionView_mapInfo_en,
-                    Interaction: PredictionView_mapInteraction_en
-                },
-                detailView: {
-                    Info: PredictionView_detail_mapInfo_en,
-                    Interaction: PredictionView_detail_mapInteraction_en
-                }
+                overview: PredictionView_mapInfo_en,
+                detailView: PredictionView_detail_mapInfo_en,
             },
             TrainingDataView: {
                 mainInfo: TrainingDataView_mainInfo_en,
-                map: {
-                    Info: TrainingDataView_mapInfo_en,
-                    Interaction: TrainingDataView_mapInteraction_en,
-                },
+                map: TrainingDataView_mapInfo_en,
             },
             CovidWorldView: {
                 mainInfo: CovidWorldView_mainInfo_en,
@@ -339,7 +306,6 @@ export const MDXContentProvider: Record<string, MDXContentProviderType> = {
     },
     "de": {
         DummyContent: DummyContent_de,
-        FooterContent: DummyFooter_de,
         pages: {
             About: {
                 projectInfo: About_projectInfo_de,
@@ -353,23 +319,17 @@ export const MDXContentProvider: Record<string, MDXContentProviderType> = {
             Upload: {
                 requirements: Upload_requirements_de,
             },
+            UploadPDB: {
+                requirements: UploadPDB_requirements_de,
+            },
             PredictionView: {
                 mainInfo: PredictionView_mainInfo_de,
-                overview: {
-                    Info: PredictionView_mapInfo_de,
-                    Interaction: PredictionView_mapInteraction_de
-            },
-            detailView: {
-                Info: PredictionView_detail_mapInfo_de,
-                Interaction: PredictionView_detail_mapInteraction_de
-            },
+                overview: PredictionView_mapInfo_de,
+                detailView: PredictionView_detail_mapInfo_de,
             },
             TrainingDataView: {
                 mainInfo: TrainingDataView_mainInfo_de,
-                map: {
-                    Info: TrainingDataView_mapInfo_de,
-                    Interaction: TrainingDataView_mapInteraction_de,
-                },
+                map: TrainingDataView_mapInfo_de,
             },
             CovidWorldView: {
                 mainInfo: CovidWorldView_mainInfo_de,

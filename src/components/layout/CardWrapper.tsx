@@ -43,15 +43,6 @@ export interface CardPropsClass {
     infoCard?:{
         /** Main informational content component. */
         content?: React.FC<any>;
-        /** Optional informational footer component. */
-        footer?: React.FC<any>;
-    };
-    /** Optional MDX-backed explanation of available interactions. */
-    infoCardInteraction?: {
-        /** Main interaction-help component. */
-        content?: React.FC<any>;
-        /** Optional interaction-help footer component. */
-        footer?: React.FC<any>;
     };
 }
 
@@ -98,6 +89,8 @@ export interface CardWrapperProps {
     children: React.ReactNode;
     /** Card heading, help, footer, styling, and identity. */
     cardProps: CardPropsClass;
+    /** Additional header action controls rendered beside the info popover. */
+    headerActions?: React.ReactNode;
 }
 
 /**
@@ -110,7 +103,7 @@ export interface CardWrapperProps {
  * The `.gridPlotCardContent` class is an architectural contract consumed by `useChartResizer`. Removing or moving it
  * prevents maps and charts from detecting Swapy grid-card size changes.
  */
-const CardWrapper = ({ children, cardProps }: CardWrapperProps) => {
+const CardWrapper = ({ children, cardProps, headerActions }: CardWrapperProps) => {
     // fallback to empty cardProps
     if (cardProps === undefined) cardProps = CardPropsClass('', '', '', '');
     const [headerActionTarget, setHeaderActionTarget] = React.useState<HTMLDivElement | null>(null);
@@ -125,7 +118,7 @@ const CardWrapper = ({ children, cardProps }: CardWrapperProps) => {
     if(isClient){
     return (
         <CardHeaderActionTarget.Provider value={hasHeader ? headerActionTarget : null}>
-        <CardGrid className={`size-full relative flex flex-col ${cardProps.bgColor} rounded-md border border-surface-light cardWrapper overflow-hidden`}>
+        <CardGrid className={`size-full relative flex flex-col ${cardProps.bgColor} rounded-md border border-surface-light cardWrapper overflow-clip`}>
             {hasHeader ? (
                 <CardHeaderGrid className='text-2xl m-0 pl-2 pt-2 bg-gray-400 text-white rounded-t-md border-b border-gray-200'>
                     <div className="flex items-center justify-between overflow-hidden pb-0">
@@ -134,11 +127,9 @@ const CardWrapper = ({ children, cardProps }: CardWrapperProps) => {
                             <CardInfoPopover
                                 title={cardProps.headline}
                                 info={cardProps.infoCard?.content}
-                                interaction={cardProps.infoCardInteraction?.content}
-                                infoFooter={cardProps.infoCard?.footer}
-                                interactionFooter={cardProps.infoCardInteraction?.footer}
                             />
                             <div ref={setHeaderActionTarget} className="flex items-center gap-1" />
+                            {headerActions}
                         </div>
                     </div>
                     {cardProps.description !== undefined ? (
@@ -147,7 +138,7 @@ const CardWrapper = ({ children, cardProps }: CardWrapperProps) => {
                 </CardHeaderGrid>
             ): null}
 
-            <CardContentGrid className='gridPlotCardContent flex-1 min-h-0 size-full overflow-visible'>
+            <CardContentGrid className='gridPlotCardContent flex-1 min-h-0 min-w-0 size-full overflow-visible'>
                 {children}
             </CardContentGrid>
             {cardProps.footer !== undefined && cardProps.footer !== "" ? (

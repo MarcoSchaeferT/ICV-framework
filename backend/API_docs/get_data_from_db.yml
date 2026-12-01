@@ -2,11 +2,11 @@ tags:
   - REST Endpoints
 summary: Get data from database
 description: >-
-  Retrieves rows or aggregate results from a database relation. Successful
-  results and many validation/query errors use the same HTTP 200 envelope;
-  check its error field. Successful responses may be gzip-compressed and
-  include X-Cache, Vary, and X-Uncompressed-Length headers. Reads never
-  refresh derived relations; call POST /api/processData/aggregateRKI first
+  Retrieves rows or aggregate results from a database relation. GET query
+  responses use the same JSON envelope: successful requests have error=null, while
+  failures have response=null and a non-2xx HTTP status. Successful responses
+  may be gzip-compressed and include X-Cache, Vary, and X-Uncompressed-Length
+  headers. Reads never refresh derived relations; call POST /api/processData/aggregateRKI first
   when a new RKI aggregate is needed.
 parameters:
   - name: relationName
@@ -28,7 +28,11 @@ parameters:
       example: "latitude"
   - name: features
     in: query
-    description: Comma-separated column names for a bounded, row-oriented multi-column response. Takes precedence over `feature` when supplied.
+    description: >-
+      Comma-separated column names for a bounded, row-oriented multi-column response. Takes
+      precedence over `feature` when supplied and applies paired filterBy/filterValue equality
+      filters; when paired with `feature=ALL`, projects only those columns while keeping the
+      snapshot date semantics of `ALL`.
     required: false
     schema:
       type: string
@@ -36,35 +40,38 @@ parameters:
   - name: limit
     in: query
     description: >-
-      Row limit for a features request. Defaults to 100, values above 10000
-      are capped at 10000, and -1 explicitly disables the limit.
+      Row limit for a `features`, `feature=ALL`, or wildcard `*` series request.
+      Defaults to 100 for `features` requests (unbounded when omitted for
+      `feature=ALL` and wildcard series), values above 10000 are capped at
+      10000, and -1 explicitly disables the limit.
     required: false
     schema:
       type: integer
-      example: 100
+      example: -1
   - name: filterBy
     in: query
     description: >-
       Filter column names in the legacy quoted-list format, for example
-      'country','year'. Pair with filterValue in the same order. Ignored when
-      features contains at least one column.
+      'country','year'. Pair with filterValue in the same order. Both arguments
+      are required together and their entry counts must match. Also applies
+      to a features request.
     required: false
     schema:
       type: string
-      example: "species"
+      example: "'species','date'"
   - name: filterValue
     in: query
     description: >-
       Filter values in the legacy quoted-list format, paired with filterBy.
-      ALL or an empty value skips that filter. Ignored when features contains
-      at least one column.
+      ALL or an empty value skips that filter. Also applies to a features
+      request.
     required: false
     schema:
       type: string
-      example: "Aedes aegypti"
+      example: "'Aedes aegypti','2020'"
   - name: startDate
     in: query
-    description: Start date for date range filtering (optional).
+    description: Start of the inclusive date range on a `date` column. Applied when both startDate and endDate are supplied.
     required: false
     schema:
       type: string
@@ -72,7 +79,7 @@ parameters:
       example: "2020-01-01"
   - name: endDate
     in: query
-    description: End date for date range filtering (optional).
+    description: End of the inclusive date range on a `date` column. Applied when both startDate and endDate are supplied.
     required: false
     schema:
       type: string
@@ -81,7 +88,7 @@ parameters:
   - name: targetDate
     in: query
     description: >-
-      Snapshot date for relations with a date or datenstand column. Single
+      Snapshot date in YYYY-MM-DD format for relations with a date or datenstand column. Single
       feature and compact-grid reads choose the latest datenstand at or before
       this date; ALL-column reads require an exact date match.
     required: false
@@ -117,15 +124,25 @@ parameters:
   - name: responseFormat
     in: query
     description: >-
-      Set to map-grid-v1 for a compact map response. Its response object
-      contains aligned id, lat0..lat3, lng0..lng3, and feature arrays;
-      featureName, cellSize, anchorOffset, featureRange, and rowCount provide
-      metadata. Each latitude/longitude pair describes the same cell corner.
-      This format requires a geometry column.
+      Set to `map-grid-v2` for an `ICVGRID2` binary TypedArray payload
+      (`application/octet-stream`). Requires a `geometry` column.
     required: false
     schema:
       type: string
-      enum: ["map-grid-v1"]
+      enum: ["map-grid-v2"]
+      example: "map-grid-v2"
+  - name: part
+    in: query
+    description: >-
+      Binary grid slice when `responseFormat=map-grid-v2`: `geometry` returns
+      shared cell IDs and coordinates (`uniform-nw`, `bounds`, or `corners`),
+      `values` returns `Float32Array` feature scalars with an `idDigest`, and
+      `full` (default) bundles both together.
+    required: false
+    schema:
+      type: string
+      enum: ["geometry", "values", "full"]
+      example: "full"
   - name: aggregation_level
     in: query
     description: Optional aggregation level used as an equality filter when supported by the selected query path.
@@ -133,13 +150,39 @@ parameters:
     schema:
       type: string
       example: "0"
+  - name: aggregateByLocation
+    in: query
+    description: >-
+      When true and latitude/longitude columns exist, aggregate single-feature rows
+      by (latitude, longitude) in SQL using MAX for cumulative metrics or SUM for
+      incremental metrics.
+    required: false
+    schema:
+      type: boolean
+      default: false
+  - name: includeGeometry
+    in: query
+    description: >-
+      When false and latitude/longitude columns exist, omit the geometry column from
+      single-feature SELECT projections.
+    required: false
+    schema:
+      type: boolean
+      default: true
+  - name: orderById
+    in: query
+    description: When false, omit ORDER BY id on single-feature queries.
+    required: false
+    schema:
+      type: boolean
+      default: true
 responses:
   200:
     description: >-
-      Query result or an error in the common envelope. The response value
-      varies by feature, task, and responseFormat. Multi-column features
-      requests set isTruncated and rowLimit; compact maps use the
-      map-grid-v1 object described above.
+      Successful query result in the common JSON envelope (with `error=null`),
+      or an `application/octet-stream` `ICVGRID2` binary frame when
+      `responseFormat=map-grid-v2`. Multi-column `features` requests set
+      `isTruncated` and `rowLimit`.
     content:
       application/json:
         schema:
@@ -169,4 +212,27 @@ responses:
               nullable: true
               description: Applied row limit for a multi-column request.
   400:
-    description: Missing required relationName query parameter (Flask request parsing).
+    description: >-
+      Missing or invalid query parameter, unsupported response format, unknown
+      feature/filter/grouping column, or mismatched filterBy/filterValue lists.
+      Uses the common envelope with response=null and error text.
+    examples:
+      application/json:
+        relationName: ""
+        header: []
+        response: null
+        error: Missing required relationName query parameter.
+        isTruncated: false
+        rowLimit: null
+  404:
+    description: >-
+      The requested relation does not exist or is an unpublished upload staging
+      relation; common error envelope.
+  422:
+    description: >-
+      The relation exists but is empty, or it cannot satisfy the requested
+      result shape (for example, a compact grid without geometry); common error envelope.
+  500:
+    description: Database query or response-processing failure; common error envelope.
+  503:
+    description: Database server or connection pool unavailable; common error envelope.

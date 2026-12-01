@@ -33,32 +33,56 @@ _REDIS_RETRY_SECONDS = 30.0
 
 
 def _progress_key(upload_id: str) -> str:
-    """Return the Redis key for an upload's overall percentage."""
+    """Return the Redis key for an upload's overall percentage.
+
+    Args:
+        upload_id: Upload UUID returned when the file batch was accepted.
+    """
     return f"icv:upload:{upload_id}:progress"
 
 
 def _error_key(upload_id: str) -> str:
-    """Return the Redis key for an upload's error message."""
+    """Return the Redis key for an upload's error message.
+
+    Args:
+        upload_id: Upload UUID returned when the file batch was accepted.
+    """
     return f"icv:upload:{upload_id}:error"
 
 
 def _phase_key(upload_id: str) -> str:
-    """Return the Redis key for an upload's processing phase."""
+    """Return the Redis key for an upload's processing phase.
+
+    Args:
+        upload_id: Upload UUID returned when the file batch was accepted.
+    """
     return f"icv:upload:{upload_id}:phase"
 
 
 def _has_geometry_key(upload_id: str) -> str:
-    """Return the Redis key for the geometry-presence flag."""
+    """Return the Redis key for the geometry-presence flag.
+
+    Args:
+        upload_id: Upload UUID returned when the file batch was accepted.
+    """
     return f"icv:upload:{upload_id}:has_geometry"
 
 
 def _db_progress_key(upload_id: str) -> str:
-    """Return the Redis key for database-ingestion progress."""
+    """Return the Redis key for database-ingestion progress.
+
+    Args:
+        upload_id: Upload UUID returned when the file batch was accepted.
+    """
     return f"icv:upload:{upload_id}:db_progress"
 
 
 def _country_progress_key(upload_id: str) -> str:
-    """Return the Redis key for country-assignment progress."""
+    """Return the Redis key for country-assignment progress.
+
+    Args:
+        upload_id: Upload UUID returned when the file batch was accepted.
+    """
     return f"icv:upload:{upload_id}:country_progress"
 
 
@@ -118,7 +142,11 @@ class _UploadState:
         return self._client
 
     def _redis_failed(self, err: Exception) -> None:
-        """Warn once and switch to local state during a Redis retry interval."""
+        """Warn once and switch to local state during a Redis retry interval.
+
+        Args:
+            err: Exception raised by the failed Redis operation.
+        """
         if not self._warned:
             self._warned = True
             print(
@@ -137,6 +165,9 @@ class _UploadState:
 
         Called by the upload route BEFORE it returns the upload_id to the
         client, so the keys always exist by the time polling starts.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
         """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
@@ -167,7 +198,12 @@ class _UploadState:
                 self._local_country_progress[upload_id] = 0.0
 
     def set_progress(self, upload_id: str, progress: float) -> None:
-        """Store the overall upload percentage in Redis or local fallback."""
+        """Store the overall upload percentage in Redis or local fallback.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
+            progress: Completion percentage reported to upload-status clients.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_progress[upload_id] = float(progress)
@@ -182,7 +218,12 @@ class _UploadState:
                 self._local_progress[upload_id] = float(progress)
 
     def set_error(self, upload_id: str, message: str) -> None:
-        """Store the upload error shown by status polling."""
+        """Store the upload error shown by status polling.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
+            message: Human-readable processing or error message.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_errors[upload_id] = message
@@ -195,7 +236,12 @@ class _UploadState:
                 self._local_errors[upload_id] = message
 
     def set_phase(self, upload_id: str, phase: str) -> None:
-        """Store the active upload phase, such as ``db`` or ``country``."""
+        """Store the active upload phase, such as ``db`` or ``country``.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
+            phase: Active upload stage, such as ``db`` or ``country``.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_phases[upload_id] = phase
@@ -208,7 +254,12 @@ class _UploadState:
                 self._local_phases[upload_id] = phase
 
     def set_has_geometry(self, upload_id: str, has_geometry: bool) -> None:
-        """Record whether the uploaded table has a geometry column."""
+        """Record whether the uploaded table has a geometry column.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
+            has_geometry: Whether the uploaded relation includes a geometry column.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_has_geometry[upload_id] = has_geometry
@@ -225,7 +276,12 @@ class _UploadState:
                 self._local_has_geometry[upload_id] = has_geometry
 
     def set_db_progress(self, upload_id: str, progress: float) -> None:
-        """Store database-ingestion progress as a percentage."""
+        """Store database-ingestion progress as a percentage.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
+            progress: Completion percentage reported to upload-status clients.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_db_progress[upload_id] = float(progress)
@@ -242,7 +298,13 @@ class _UploadState:
     def set_db_ingestion_progress(
         self, upload_id: str, overall_progress: float, db_progress: float
     ) -> None:
-        """Update overall and DB progress in one Redis round-trip."""
+        """Update overall and DB progress in one Redis round-trip.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
+            overall_progress: Overall upload completion percentage.
+            db_progress: Database ingestion completion percentage.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_progress[upload_id] = float(overall_progress)
@@ -268,7 +330,12 @@ class _UploadState:
                 self._local_db_progress[upload_id] = float(db_progress)
 
     def set_country_progress(self, upload_id: str, progress: float) -> None:
-        """Store country-assignment progress as a percentage."""
+        """Store country-assignment progress as a percentage.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
+            progress: Completion percentage reported to upload-status clients.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_country_progress[upload_id] = float(progress)
@@ -290,6 +357,9 @@ class _UploadState:
         or expired keys use in-progress defaults; this method does not verify
         that an upload ID was ever issued. Redis failures use process-local
         state, which other workers cannot observe.
+
+        Args:
+            upload_id: Upload UUID returned when the file batch was accepted.
         """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
@@ -347,6 +417,9 @@ class _UploadState:
 
         Return ``False`` when another worker holds it. With Redis unavailable,
         the fallback guards only this worker process.
+
+        Args:
+            file_name: Basename used as the per-file processing-lock key.
         """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
@@ -372,7 +445,11 @@ class _UploadState:
                 return True
 
     def release_file_lock(self, file_name: str) -> None:
-        """Release a per-filename processing lock in Redis and local fallback."""
+        """Release a per-filename processing lock in Redis and local fallback.
+
+        Args:
+            file_name: Basename used as the per-file processing-lock key.
+        """
         if time.monotonic() < self._redis_down_until:
             with self._local_lock:
                 self._local_file_locks.discard(file_name)

@@ -10,10 +10,26 @@ export const dynamic = 'force-dynamic';
  * @returns JSON response with the current public UI flags.
  */
 export async function GET() {
-  const { demoMode, showCov, showLegalTexts, showLayoutTemplates } = getRuntimeAppConfig();
+  const {
+    demoMode,
+    showCov,
+    showMolVis,
+    showLegalTexts,
+    showLayoutTemplates,
+    isAnalytics,
+    plausibleScriptUrl,
+  } = getRuntimeAppConfig();
 
   return NextResponse.json(
-    { demoMode, showCov, showLegalTexts, showLayoutTemplates },
+    {
+      demoMode,
+      showCov,
+      showMolVis,
+      showLegalTexts,
+      showLayoutTemplates,
+      isAnalytics,
+      plausibleScriptUrl,
+    },
     {
       headers: {
         'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',

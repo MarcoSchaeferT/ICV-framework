@@ -1,11 +1,9 @@
 """Insert form submissions and initialize feedback/page-visit relations."""
 
 from flask import request, jsonify, Blueprint
-from pathlib import Path
-import os
-from os import listdir
 from flasgger import swag_from
 from pydantic import ValidationError
+from backend.cache import response_cache
 from backend.schemas import BaseSchema, RelationName
 from backend.routes.setFilesToDB.db_utils import query_raw, execute_raw, db_error_response
 from psycopg import errors as psycopg_errors, sql
@@ -22,6 +20,9 @@ class SetEntryParams(BaseSchema):
         ```python
         params = SetEntryParams(relationName="feedback_csv")
         ```
+
+    Attributes:
+        relationName: PostgreSQL relation name selected for this operation.
     """
     relationName: RelationName
 
@@ -83,6 +84,7 @@ async def setEntryToTable():
     except Exception as e:
       return db_error_response(e, "Error inserting data into table")
 
+    response_cache.invalidate(relation_name)
     return jsonify({"SUCCESS": "Form data submitted successfully"}), 200
 
   
@@ -122,7 +124,7 @@ async def ensure_feedback_csv_exists():
 async def create_page_visits_relation():
   """Create the ``page_visits`` table, logging creation failures."""
   create_query = """
-    CREATE TABLE page_visits (
+    CREATE TABLE IF NOT EXISTS page_visits (
       id SERIAL PRIMARY KEY,
       page_path VARCHAR,
       session_id VARCHAR,
@@ -135,14 +137,10 @@ async def create_page_visits_relation():
     print("Error creating page_visits table:", e)
 
 async def ensure_page_visits_exists():
-    """Create ``page_visits`` when absent from the public relation list."""
-    from backend.routes.getDataFromDB.route_getListOfRelationsDB  import getListOfRelationsDB 
-
-    result = await getListOfRelationsDB()
-    result = result.get_json() if hasattr(result, 'get_json') else {}
-    table_exists = "page_visits" in [row for row in result]
-
-    print("Table page_visits exists check result:", table_exists)
-
-    if not table_exists:
+    """Create ``page_visits`` when absent from the public schema."""
+    rows = await query_raw(
+        "SELECT 1 FROM information_schema.tables WHERE table_schema = %s AND table_name = %s",
+        ("public", "page_visits"),
+    )
+    if not rows:
         await create_page_visits_relation()

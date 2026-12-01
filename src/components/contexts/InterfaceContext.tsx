@@ -66,10 +66,6 @@ export interface interfaceContextI {
     dbRowID_of_selectedGridcellID: number;
     /** Dispatcher to set SQL primary key row ID for selected grid cell */
     setDbRowID_of_selectedGridcellID: React.Dispatch<React.SetStateAction<number>>;
-    /** Filter mode selection string (e.g. "gridcell", "country", "subregion") */
-    selectedFilter: string;
-    /** Dispatcher to set filter mode selection string */
-    setSelectedFilter: React.Dispatch<React.SetStateAction<string>>;
     /** ISO or localized name of currently selected country */
     selectedCountry: string;
     /** Dispatcher to set selected country name */
@@ -271,7 +267,6 @@ function InterfaceContextProvider({
     const [selectedStateID, setSelectedStateID] = useState<number>(-1)
     const [selectedGridcellID, setSelectedGridcellID] = useState<number>(initialSelectedGridcellID)
     const [dbRowID_of_selectedGridcellID, setDbRowID_of_selectedGridcellID] = useState<number>(initialDbRowIDOfSelectedGridcell)
-    const [selectedFilter, setSelectedFilter] = useState<string>("gridcell")
     const [selectedCountry, setSelectedCountry] = useState<string>("")
     const [mapSelectionObj, setMapSelectionObj] = useState<any>(0)
     const [curColorMap, setCurColorMap] = useState<string>("interpolateInferno")
@@ -323,7 +318,6 @@ function InterfaceContextProvider({
         selectedStateID, setSelectedStateID,
         selectedGridcellID, setSelectedGridcellID,
         dbRowID_of_selectedGridcellID, setDbRowID_of_selectedGridcellID,
-        selectedFilter, setSelectedFilter,
         selectedCountry, setSelectedCountry,
         mapSelectionObj, setMapSelectionObj,
         curColorMap, setCurColorMap,
@@ -356,7 +350,6 @@ function InterfaceContextProvider({
         selectedStateID,
         selectedGridcellID,
         dbRowID_of_selectedGridcellID,
-        selectedFilter,
         selectedCountry,
         mapSelectionObj,
         curColorMap,

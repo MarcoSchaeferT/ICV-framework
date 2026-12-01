@@ -40,7 +40,7 @@ from datetime import date, datetime
 from typing import Optional, Union, Dict, Any
 import psycopg
 from psycopg import sql
-from backend.routes.setFilesToDB.db_utils import get_db_connection_params
+from backend.routes.setFilesToDB.db_utils import get_db_connection
 from backend.cache import response_cache
 
 
@@ -90,9 +90,7 @@ def aggregate_rki_data(
     if not target_table:
         target_table = f"{source_table}_aggregated"
 
-    conn_params = get_db_connection_params()
-
-    with psycopg.connect(**conn_params) as conn:
+    with get_db_connection() as conn:
         with conn.cursor() as cur:
             # -------------------------------------------------------------------------
             # STEP 1: Check Source Table Existence
@@ -111,14 +109,16 @@ def aggregate_rki_data(
             # STEP 2: Inspect and Resolve Column Aliases
             # -------------------------------------------------------------------------
             cur.execute("""
-                SELECT column_name 
+                SELECT column_name, data_type 
                 FROM information_schema.columns 
                 WHERE table_schema = 'public' 
                 AND table_name = %s
             """, (source_table,))
-            raw_cols = [row[0] for row in cur.fetchall()]
+            schema_rows = cur.fetchall()
+            raw_cols = [row[0] for row in schema_rows]
             # Strip BOM (\ufeff) and normalize to lowercase
             cols = {col.lower().lstrip('\ufeff'): col for col in raw_cols}
+            col_types = {col: (dtype or "").lower() for col, dtype in schema_rows}
 
             def find_col(aliases: list[str]) -> str:
                 """
@@ -243,24 +243,32 @@ def aggregate_rki_data(
             # -------------------------------------------------------------------------
             # STEP 6: Check Incremental Cache (Target Date Already Present)
             # -------------------------------------------------------------------------
-            cur.execute(sql.SQL("SELECT COUNT(*) FROM {target_tbl}").format(
-                target_tbl=sql.Identifier(target_table)
-            ))
-            row_count = cur.fetchone()[0]
-
             cur.execute(sql.SQL("SELECT 1 FROM {target_tbl} WHERE datenstand = %s::date LIMIT 1").format(
                 target_tbl=sql.Identifier(target_table)
             ), (formatted_target_date,))
             has_target_date = cur.fetchone() is not None
 
-            if row_count >= 1000 and has_target_date:
+            has_min_rows = False
+            if has_target_date:
+                cur.execute(sql.SQL("SELECT 1 FROM {target_tbl} OFFSET 999 LIMIT 1").format(
+                    target_tbl=sql.Identifier(target_table)
+                ))
+                has_min_rows = cur.fetchone() is not None
+
+            if has_min_rows and has_target_date:
+                cur.execute(
+                    "SELECT GREATEST(reltuples::bigint, 1000) FROM pg_class WHERE oid = to_regclass(%s)",
+                    (f"public.{target_table}",),
+                )
+                est_row = cur.fetchone()
+                estimated_rows = int(est_row[0]) if est_row and est_row[0] is not None else 1000
                 print(f"[INCREMENTAL CACHE HIT] Date {formatted_target_date} already aggregated in {target_table}.")
                 return {
                     "message": f"Date {formatted_target_date} already present in aggregated table",
                     "sourceTable": source_table,
                     "targetTable": target_table,
                     "targetDate": formatted_target_date,
-                    "insertedRows": row_count
+                    "insertedRows": estimated_rows
                 }
 
             # -------------------------------------------------------------------------
@@ -269,6 +277,11 @@ def aggregate_rki_data(
             print(f"[BULK WINDOW AGGREGATE] Building complete 16-state x all-dates grid for {target_table}...")
             cur.execute(sql.SQL("TRUNCATE {target_tbl};").format(target_tbl=sql.Identifier(target_table)))
             conn.commit()
+
+            def _int_expr(col_name: str) -> sql.Composed:
+                if col_types.get(col_name) in {"smallint", "integer", "bigint"}:
+                    return sql.SQL("COALESCE({col}, 0)").format(col=sql.Identifier(col_name))
+                return sql.SQL("COALESCE(NULLIF({col}::text, '')::integer, 0)").format(col=sql.Identifier(col_name))
 
             bulk_query = sql.SQL("""
                 -- Daily totals per state (filtering valid records via RKI flags IN (1, 0))
@@ -282,9 +295,9 @@ def aggregate_rki_data(
                     SELECT 
                         LEFT(LPAD({col_id_landkreis}::text, 5, '0'), 2) AS idbundesland,
                         {col_meldedatum}::date AS meldedatum,
-                        SUM(CASE WHEN COALESCE(NULLIF({col_neuer_fall}::text, '')::integer, 0) IN (1, 0) THEN COALESCE(NULLIF({col_anzahl_fall}::text, '')::integer, 0) ELSE 0 END) AS daily_cases,
-                        SUM(CASE WHEN COALESCE(NULLIF({col_neuer_todesfall}::text, '')::integer, 0) IN (1, 0) THEN COALESCE(NULLIF({col_anzahl_todesfall}::text, '')::integer, 0) ELSE 0 END) AS daily_deaths,
-                        SUM(CASE WHEN COALESCE(NULLIF({col_neu_genesen}::text, '')::integer, 0) IN (1, 0) THEN COALESCE(NULLIF({col_anzahl_genesen}::text, '')::integer, 0) ELSE 0 END) AS daily_recovered
+                        SUM(CASE WHEN {expr_neuer_fall} IN (1, 0) THEN {expr_anzahl_fall} ELSE 0 END) AS daily_cases,
+                        SUM(CASE WHEN {expr_neuer_todesfall} IN (1, 0) THEN {expr_anzahl_todesfall} ELSE 0 END) AS daily_deaths,
+                        SUM(CASE WHEN {expr_neu_genesen} IN (1, 0) THEN {expr_anzahl_genesen} ELSE 0 END) AS daily_recovered
                     FROM {source_tbl}
                     WHERE {col_id_landkreis} IS NOT NULL AND {col_meldedatum} IS NOT NULL
                     GROUP BY 1, 2
@@ -376,14 +389,15 @@ def aggregate_rki_data(
                 source_tbl=sql.Identifier(source_table),
                 col_id_landkreis=sql.Identifier(col_id_landkreis),
                 col_meldedatum=sql.Identifier(col_meldedatum),
-                col_anzahl_fall=sql.Identifier(col_anzahl_fall),
-                col_anzahl_todesfall=sql.Identifier(col_anzahl_todesfall),
-                col_anzahl_genesen=sql.Identifier(col_anzahl_genesen),
-                col_neuer_fall=sql.Identifier(col_neuer_fall),
-                col_neuer_todesfall=sql.Identifier(col_neuer_todesfall),
-                col_neu_genesen=sql.Identifier(col_neu_genesen)
+                expr_anzahl_fall=_int_expr(col_anzahl_fall),
+                expr_anzahl_todesfall=_int_expr(col_anzahl_todesfall),
+                expr_anzahl_genesen=_int_expr(col_anzahl_genesen),
+                expr_neuer_fall=_int_expr(col_neuer_fall),
+                expr_neuer_todesfall=_int_expr(col_neuer_todesfall),
+                expr_neu_genesen=_int_expr(col_neu_genesen)
             )
             cur.execute(bulk_query)
+            inserted_count = max(0, cur.rowcount)
             conn.commit()
 
             # -------------------------------------------------------------------------
@@ -391,11 +405,6 @@ def aggregate_rki_data(
             # -------------------------------------------------------------------------
             evicted = response_cache.invalidate(target_table)
             print(f"[CACHE INVALIDATE] {target_table} — evicted {evicted} entries after aggregating date {formatted_target_date}")
-
-            cur.execute(sql.SQL("SELECT COUNT(*) FROM {target_tbl}").format(
-                target_tbl=sql.Identifier(target_table)
-            ))
-            inserted_count = cur.fetchone()[0]
 
             return {
                 "message": "Aggregation completed successfully",

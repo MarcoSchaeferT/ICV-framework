@@ -3,7 +3,6 @@
 from pydantic import BaseModel, ConfigDict
 from backend.types import (
     CellId,
-    ImagePath,
     LangCode,
     MapName,
     RelationName,
@@ -39,6 +38,9 @@ class BaseSchema(BaseModel):
 class SuccessResponse(BaseModel):
     """Generic success confirmation payload.
 
+    Attributes:
+        success: Success flag; defaults to ``True``.
+
     Example:
         ```python
         res = SuccessResponse(success=True)
@@ -50,6 +52,9 @@ class SuccessResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     """Generic informative message payload.
+
+    Attributes:
+        message: Human-readable status or completion text.
 
     Example:
         ```python
@@ -63,7 +68,6 @@ class MessageResponse(BaseModel):
 __all__ = [
     "BaseSchema",
     "CellId",
-    "ImagePath",
     "LangCode",
     "MapName",
     "MessageResponse",

@@ -11,6 +11,7 @@ produces:
 parameters:
   - in: body
     name: command
+    description: JSON command naming the relation to update and whether to revisit assigned rows.
     required: true
     schema:
       type: object

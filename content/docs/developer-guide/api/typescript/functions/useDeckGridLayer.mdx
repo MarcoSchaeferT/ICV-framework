@@ -1,0 +1,37 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: useDeckGridLayer
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+> **useDeckGridLayer**(`params`): `void`
+
+Adds a deck.gl (WebGL2) spatial grid and country-polygon overlay canvas to a
+Leaflet map, automatically falling back to a Canvas 2D renderer when WebGL2
+is disabled or unavailable.
+
+## Parameters
+
+### params
+
+[`UseDeckGridLayerParams`](../interfaces/UseDeckGridLayerParams)
+
+Leaflet instance, grid data, styling, and interaction callbacks.
+
+## Returns
+
+`void`
+
+Nothing; the hook manages its overlay canvas and listeners through effects.
+
+## Remarks
+
+The overlay canvas sits inside Leaflet's container with `pointer-events: none`
+so pan, zoom, and tooltips remain under Leaflet's control. Both `EPSG:4326`
+(`OrthographicView`) and `EPSG:3857` (`MapView`) synchronize directly from
+Leaflet's subpixel center and projection scale on `move`, `zoom`, `viewreset`,
+and `resize` events. Country picking uses retained CPU polygon rings while
+hover and active highlights render as dedicated deck.gl layers.

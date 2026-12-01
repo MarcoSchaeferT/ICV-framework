@@ -1,0 +1,97 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: BaseCartesianChartProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Common base props shared across all cartesian and categorical charts (`line`, `bar`, `pie`).
+
+## Extended by
+
+- [`CartesianAxisProps`](CartesianAxisProps)
+- [`PieChartProps`](PieChartProps)
+
+## Properties
+
+### chartName
+
+> **chartName**: `string`
+
+Stable chart/container identifier.
+
+***
+
+### xLabel?
+
+> `optional` **xLabel?**: `string`
+
+Optional custom X-axis label.
+
+***
+
+### yLabel?
+
+> `optional` **yLabel?**: `string`
+
+Optional custom Y-axis label.
+
+***
+
+### isLinked?
+
+> `optional` **isLinked?**: `boolean`
+
+Enables cross-view selection highlights and click/hover callbacks.
+
+#### Default Value
+
+```ts
+true
+```
+
+***
+
+### selectedXval?
+
+> `optional` **selectedXval?**: `string` \| `number` \| [`xValSelection`](xValSelection)
+
+Externally controlled X value (or `{ x, label }` marker) to highlight.
+
+***
+
+### onClickEvent?
+
+> `optional` **onClickEvent?**: (`point`) => `void`
+
+External click handler invoked with the clicked point.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint)
+
+#### Returns
+
+`void`
+
+***
+
+### onHoverEvent?
+
+> `optional` **onHoverEvent?**: (`point`) => `void`
+
+External hover handler invoked with the hovered point or `null` on pointer leave.
+
+#### Parameters
+
+##### point
+
+[`ChartPoint`](ChartPoint) \| `null`
+
+#### Returns
+
+`void`

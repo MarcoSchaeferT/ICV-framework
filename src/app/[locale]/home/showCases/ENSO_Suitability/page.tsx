@@ -1,19 +1,16 @@
 "use client";
 
-import React, { useRef, useEffect, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { apiRoutes } from "@/app/api_routes";
-import { InterfaceContextProvider, useInterfaceContext } from '@/components/contexts/InterfaceContext';
-import SGridPlotCard from '@/components/layout/SwapyGridPlotCard';
-import { CardPropsClass } from '@/components/layout/CardWrapper';
+import { useGetJSONData } from "@/app/hooks/useFetchAndCache";
+import { ViewPageShell, SwapyGrid, ViewCard } from '@/components/layout/ViewComposition';
 import LeafD3MapLayerComponent, { LeafD3MapLayerProps } from '@/components/plots/maps/LeafD3Map';
 import MiniMapOverlay from '@/components/plots/maps/overlays/MiniMapOverlay';
-import { createSwapy, Swapy } from 'swapy';
 import { MDXContentProvider } from '@messages/markdown/MDXContentProvider';
-import { ViewMainInfoComponent } from '@/components/ViewPageMainInfo';
 import { Locale, useLocale, useTranslations } from "next-intl";
 import { t_richConfig } from "@/app/const_store";
 import { useUIContext } from '@/components/contexts/UIContext';
-import { availableColorMapsNames } from '@/components/plots/maps/constants';
+import { availableColorMapsNames } from '@/components/plots/colorMaps';
 import EnsoClimateChart from "./EnsoClimateChart";
 import {
   Select,
@@ -122,10 +119,9 @@ function fcColSortKey(col: string): [number, number] {
  * publishes viewport coordinates while the reference map receives them. The
  * `InterfaceContextProvider` seeds a corresponding grid-cell/database-row pair,
  * allowing the climate chart to request JSON for the selected cell.
- * `SGridPlotCard` supplies per-card loading state and Swapy layout behavior.
- * Column discovery currently uses an effect-scoped `fetch` with a cancellation
- * guard, so it does not participate in the shared JSON hook's cache or request
- * deduplication.
+ * {@link ViewCard} supplies per-card loading state and Swapy layout behavior.
+ * Column discovery uses {@link useGetJSONData}, so it participates in the shared
+ * browser JSON cache, in-flight request deduplication, and abort cleanup.
  *
  * @see {@link parseEnsoForecastColumn} for accepted forecast column names.
  * @see {@link referenceColumnForForecast} for month-paired reference fields.
@@ -141,40 +137,28 @@ export default function Home() {
 
   // ── User selection state ──
   const [species, setSpecies] = useState<SpeciesKey>("albopictus");
-  // forecast suitability columns found in the current table (chronological)
-  const [fcColumns, setFcColumns] = useState<string[]>([]);
   const [fcIdx, setFcIdx] = useState<number>(0);
   const currentTableName = tableName(species);
 
   // Load the forecast columns of the current table (drives the month selector)
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(
-          apiRoutes.fetchDbColumnNames({ relationName: currentTableName })
-        );
-        if (!res.ok) return;
-        const cols: string[] = await res.json();
-        const fc = cols
-          .filter((c) => parseEnsoForecastColumn(c) !== null)
-          .sort((a, b) => {
-            const [ya, ma] = fcColSortKey(a);
-            const [yb, mb] = fcColSortKey(b);
-            return ya - yb || ma - mb;
-          });
-        if (!cancelled) {
-          setFcColumns(fc);
-          setFcIdx((prev) => Math.min(prev, Math.max(0, fc.length - 1)));
-        }
-      } catch {
-        // table missing / backend down — selector stays empty, maps self-select
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [currentTableName]);
+  const columnsUrl = apiRoutes.fetchDbColumnNames({ relationName: currentTableName });
+  const [, rawColumns] = useGetJSONData(columnsUrl);
 
-  const activeFcCol = fcColumns[fcIdx] ?? "";
+  const fcColumns = useMemo(() => {
+    if (!Array.isArray(rawColumns)) return [];
+    return (rawColumns as unknown as string[])
+      .filter((c) => parseEnsoForecastColumn(c) !== null)
+      .sort((a, b) => {
+        const [ya, ma] = fcColSortKey(a);
+        const [yb, mb] = fcColSortKey(b);
+        return ya - yb || ma - mb;
+      });
+  }, [rawColumns]);
+
+  const effectiveFcIdx = fcColumns.length > 0
+    ? Math.min(fcIdx, fcColumns.length - 1)
+    : 0;
+  const activeFcCol = fcColumns[effectiveFcIdx] ?? "";
   const activeRefCol = referenceColumnForForecast(activeFcCol);
 
   // ── 1. Forecast Map Props (Left Map) ──
@@ -293,192 +277,146 @@ export default function Home() {
     );
   };
 
-  // ── Card Titles & Props ──
-  let climateFactorsCardProps = CardPropsClass(
-    "enso_climate_factors",
-    getTranslation('climateFactorsPlot', 'Climatic Factors'),
-    "", ""
-  );
-  climateFactorsCardProps.infoCard = { content: MDX.pages.ShowCases.ENSOClimate };
-
-  let forecastMapCardProps = CardPropsClass(
-    "enso_fc_map",
-    getTranslation('forecastMap', 'Forecast Map'),
-    "", ""
-  );
-  forecastMapCardProps.infoCard = { content: MDX.pages.ShowCases.ENSOForecast };
-
-  let referenceMapCardProps = CardPropsClass(
-    "enso_ref_map",
-    getTranslation('referenceMap', 'Reference Map'),
-    "", ""
-  );
-  referenceMapCardProps.infoCard = { content: MDX.pages.ShowCases.ENSOReference };
-
   let mainInfoHeading = getTranslation('mainInfo.heading', 'ENSO Suitability');
 
-  useInterfaceContext();
-
-  // set up swapy (client side only)
-  const swapyRef = useRef<Swapy | null>(null);
-  const swapContainerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const container = swapContainerRef.current;
-    if (isSWAPY && container) {
-      swapyRef.current = createSwapy(container, {
-        animation: 'dynamic',
-        manualSwap: false,
-        swapMode: 'hover',
-        autoScrollOnDrag: true,
-      });
-      swapyRef.current?.enable(isSWAPY);
-
-      return () => {
-        swapyRef.current?.destroy();
-      };
-    }
-  }, []);
-
   return (
-    <>
-      <main className="flex max-h-fit flex-col items-center justify-between" style={{ paddingTop: layoutSizes.gapSize }}>
-        <InterfaceContextProvider
-          initialSelectedGridcellID={DEFAULT_ENSO_CELL.gridCellId}
-          initialDbRowIDOfSelectedGridcell={DEFAULT_ENSO_CELL.dbRowId}
-        >
-          <ViewMainInfoComponent heading={mainInfoHeading} mdxContent={MDX.pages.ShowCases.ENSO_Suitability} />
-
-          <div
-            className="flex min-h-0 w-full flex-col"
-            style={{
-              height: `calc(99.5dvh - ${layoutSizes.topNavbarHeight}px - ${layoutSizes.gapSize}px)`,
-            }}
-          >
-            {/* ── Species & Forecast Month Controls ── */}
-            <div
-              className="mb-2 mt-[-7pt] flex w-full shrink-0 flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200/80 bg-white/70 px-4 py-2.5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/70 pointer-events-none"
-              style={{
-                marginLeft: `${layoutSizes.gapSize}px`,
-                marginRight: `${layoutSizes.gapSize}px`,
-                width: `calc(100% - ${layoutSizes.gapSize * 2}px )`,
-              }}
-            >
-              <div className="flex flex-wrap items-center gap-6 pointer-events-auto">
-                {/* Species Selector */}
-                <div className="flex items-center gap-2 pointer-events-auto">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {getTranslation("species", "Species")}:
-                  </span>
-                  <Select value={species} onValueChange={(val) => setSpecies(val as SpeciesKey)}>
-                    <SelectTrigger className="w-[200px] h-8 text-xs font-medium bg-white dark:bg-slate-800 pointer-events-auto">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel></SelectLabel>
-                        {Object.entries(SPECIES).map(([key, name]) => (
-                          <SelectItem key={key} value={key} className="text-xs">
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Forecast Month Selector */}
-                <div className="flex items-center gap-2 pointer-events-auto">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {getTranslation("forecastMonth", "Forecast Month")}:
-                  </span>
-                  <Select
-                    value={String(fcIdx)}
-                    onValueChange={(val) => setFcIdx(Number(val))}
-                    disabled={fcColumns.length === 0}
-                  >
-                    <SelectTrigger className="w-[220px] h-8 text-xs font-medium bg-white dark:bg-slate-800 pointer-events-auto">
-                      <SelectValue
-                        placeholder={
-                          fcColumns.length === 0
-                            ? getTranslation("noForecastMonths", "No forecast months available")
-                            : undefined
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel></SelectLabel>
-                        {fcColumns.length === 0 ? (
-                          <SelectItem value="0" disabled className="text-xs">
-                            {getTranslation("noForecastMonths", "No forecast months available")}
-                          </SelectItem>
-                        ) : (
-                          fcColumns.map((col, i) => (
-                            <SelectItem key={col} value={String(i)} className="text-xs">
-                              {formatForecastLabel(col)}
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Active Status Badge */}
-              <div className="flex items-center gap-2 pointer-events-auto">
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/60 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60">
-                  {activeFcCol ? formatForecastLabel(activeFcCol) : currentTableName}
-                </span>
-              </div>
-            </div>
-
-            {/*** START: grid layout ***/}
-            <div ref={swapContainerRef} className="grid min-h-0 w-full flex-1 grid-cols-6" style={{
-              gridTemplateRows: "repeat(9, minmax(0, 1fr))",
-              gap: `${layoutSizes.gapSize}px`,
-              paddingRight: `${layoutSizes.gapSize}px`,
-              paddingLeft: `${layoutSizes.gapSize}px`,
-            }}>
-
-              {/*** Top Card: 4 Climatic Factors + Suitability ***/}
-              <SGridPlotCard rowColSpan={[4, 6]} cardProps={climateFactorsCardProps}>
-                <EnsoClimateChart
-                  dataset={currentTableName}
-                  activeMonth={parseEnsoForecastColumn(activeFcCol)?.monthIndex}
-                  activeYear={parseEnsoForecastColumn(activeFcCol)?.year}
-                />
-              </SGridPlotCard>
-
-              {/*** Bottom Left Card: Forecast Map (Prediction) with Overview Minimap ***/}
-              <SGridPlotCard rowColSpan={[5, 3]} cardProps={forecastMapCardProps}>
-                {activeFcCol && (
-                  <>
-                    {/* Stable key preserves map viewport and zoom across dataset / month switches */}
-                    <LeafD3MapLayerComponent key="fc-map" props={forecastMapProps} />
-                    <MiniMapOverlay
-                      mapProps={{ ...forecastMapProps, center: [12, 20] }}
-                      height={115}
-                      zoom={-0.9}
-                      bottom={50}
-                      left={4}
-                      label={getTranslation("overview", "Overview")}
-                    />
-                  </>
-                )}
-              </SGridPlotCard>
-
-              {/*** Bottom Right Card: Reference Map ***/}
-              <SGridPlotCard rowColSpan={[5, 3]} cardProps={referenceMapCardProps}>
-                {activeFcCol && (
-                  <LeafD3MapLayerComponent key="ref-map" props={referenceMapProps} />
-                )}
-              </SGridPlotCard>
-
-            </div>
+    <ViewPageShell
+      heading={mainInfoHeading}
+      infoMdx={MDX.pages.ShowCases.ENSO_Suitability}
+      initialSelectedGridcellID={DEFAULT_ENSO_CELL.gridCellId}
+      initialDbRowIDOfSelectedGridcell={DEFAULT_ENSO_CELL.dbRowId}
+      disableGrid
+    >
+      {/* ── Species & Forecast Month Controls ── */}
+      <div
+        className="mb-2 mt-[-7pt] flex w-full shrink-0 flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200/80 bg-white/70 px-4 py-2.5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/70 pointer-events-none"
+        style={{
+          marginLeft: `${layoutSizes.gapSize}px`,
+          marginRight: `${layoutSizes.gapSize}px`,
+          width: `calc(100% - ${layoutSizes.gapSize * 2}px )`,
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-6 pointer-events-auto">
+          {/* Species Selector */}
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {getTranslation("species", "Species")}:
+            </span>
+            <Select value={species} onValueChange={(val) => setSpecies(val as SpeciesKey)}>
+              <SelectTrigger className="w-[200px] h-8 text-xs font-medium bg-white dark:bg-slate-800 pointer-events-auto">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectLabel></SelectLabel>
+                  {Object.entries(SPECIES).map(([key, name]) => (
+                    <SelectItem key={key} value={key} className="text-xs">
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
-        </InterfaceContextProvider>
-      </main>
-    </>
+
+          {/* Forecast Month Selector */}
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {getTranslation("forecastMonth", "Forecast Month")}:
+            </span>
+            <Select
+              value={String(effectiveFcIdx)}
+              onValueChange={(val) => setFcIdx(Number(val))}
+              disabled={fcColumns.length === 0}
+            >
+              <SelectTrigger className="w-[220px] h-8 text-xs font-medium bg-white dark:bg-slate-800 pointer-events-auto">
+                <SelectValue
+                  placeholder={
+                    fcColumns.length === 0
+                      ? getTranslation("noForecastMonths", "No forecast months available")
+                      : undefined
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectLabel></SelectLabel>
+                  {fcColumns.length === 0 ? (
+                    <SelectItem value="0" disabled className="text-xs">
+                      {getTranslation("noForecastMonths", "No forecast months available")}
+                    </SelectItem>
+                  ) : (
+                    fcColumns.map((col, i) => (
+                      <SelectItem key={col} value={String(i)} className="text-xs">
+                        {formatForecastLabel(col)}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* Active Status Badge */}
+        <div className="flex items-center gap-2 pointer-events-auto">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/60 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60">
+            {activeFcCol ? formatForecastLabel(activeFcCol) : currentTableName}
+          </span>
+        </div>
+      </div>
+
+      {/*** START: grid layout ***/}
+      <SwapyGrid viewportHeightVh={110} swapyEnabled={isSWAPY}>
+        {/*** Top Card: 4 Climatic Factors + Suitability ***/}
+        <ViewCard
+          id="enso_climate_factors"
+          span={[4, 24]}
+          title={getTranslation('climateFactorsPlot', 'Climatic Factors')}
+          infoMdx={MDX.pages.ShowCases.ENSOClimate}
+        >
+          <EnsoClimateChart
+            dataset={currentTableName}
+            activeMonth={parseEnsoForecastColumn(activeFcCol)?.monthIndex}
+            activeYear={parseEnsoForecastColumn(activeFcCol)?.year}
+          />
+        </ViewCard>
+
+        {/*** Bottom Left Card: Forecast Map (Prediction) with Overview Minimap ***/}
+        <ViewCard
+          id="enso_fc_map"
+          span={[5, 12]}
+          title={getTranslation('forecastMap', 'Forecast Map')}
+          infoMdx={MDX.pages.ShowCases.ENSOForecast}
+        >
+          {activeFcCol && (
+            <>
+              {/* Stable key preserves map viewport and zoom across dataset / month switches */}
+              <LeafD3MapLayerComponent key="fc-map" props={forecastMapProps} />
+              <MiniMapOverlay
+                mapProps={{ ...forecastMapProps, center: [12, 20] }}
+                height={115}
+                zoom={-0.9}
+                bottom={50}
+                left={4}
+                label={getTranslation("overview", "Overview")}
+              />
+            </>
+          )}
+        </ViewCard>
+
+        {/*** Bottom Right Card: Reference Map ***/}
+        <ViewCard
+          id="enso_ref_map"
+          span={[5, 12]}
+          title={getTranslation('referenceMap', 'Reference Map')}
+          infoMdx={MDX.pages.ShowCases.ENSOReference}
+        >
+          {activeFcCol && (
+            <LeafD3MapLayerComponent key="ref-map" props={referenceMapProps} />
+          )}
+        </ViewCard>
+      </SwapyGrid>
+    </ViewPageShell>
   );
 }

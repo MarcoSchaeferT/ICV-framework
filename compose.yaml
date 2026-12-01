@@ -1,12 +1,23 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+    mode: non-blocking
+    max-buffer-size: "4m"
+
 services:
 
   icv-database:
     container_name: icv-database
-    image: ghcr.io/marcoschaefert/icv-database:test
+    image: ghcr.io/marcoschaefert/icv-database:${ICV_IMAGE_TAG:-latest}
     restart: always
+    stop_grace_period: 60s
+    logging: *default-logging
     build:
       context: .
       dockerfile: ./db/Dockerfile.db
+      target: production
     ports:
       - "127.0.0.1:5333:5333"
     environment:
@@ -14,9 +25,10 @@ services:
       POSTGRES_USER: ${DATABASE_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD_SECRET}
     volumes:
-      - db-data-icv:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql/data
     networks:
-      - icv-network
+      - default
+      - icv-internal
 
   # Local, read-only database browser. Start explicitly with `npm run db-view`.
   icv-database-view:
@@ -24,6 +36,7 @@ services:
     profiles:
       - tools
     restart: "no"
+    logging: *default-logging
     depends_on:
       - icv-database
     command:
@@ -37,52 +50,62 @@ services:
     ports:
       - "127.0.0.1:8081:8081"
     networks:
-      - icv-network
+      - default
+      - icv-internal
 
   icv-redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     restart: unless-stopped
     container_name: icv-redis
-    # Holds transient upload progress/error state shared across the Gunicorn
-    # workers of icv-backend — no persistence needed.
+    logging: *default-logging
+    # Holds transient upload progress/error state and cache epochs shared across
+    # the Gunicorn workers of icv-backend — no persistence needed.
     command: [ "redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru" ]
     tmpfs:
       - /data
     networks:
-      - icv-network
+      - icv-internal
 
   icv-frontend:
     container_name: icv-frontend
-    image: ghcr.io/marcoschaefert/icv-frontend:test
+    image: ghcr.io/marcoschaefert/icv-frontend:${ICV_IMAGE_TAG:-latest}
     restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *default-logging
+    depends_on:
+      - icv-backend
     environment:
       IS_DOCKER: "true"
       DEMO_MODE: ${DEMO_MODE}
       SHOW_DISCLAIMER: ${SHOW_DISCLAIMER}
       SHOW_COV: ${SHOW_COV}
+      SHOW_MOLVIS: ${SHOW_MOLVIS}
       SHOW_LEGAL_TEXTS: ${SHOW_LEGAL_TEXTS}
       SHOW_LAYOUT_TEMPLATES: ${SHOW_LAYOUT_TEMPLATES}
+      IS_ANALYTICS: ${IS_ANALYTICS:-${isAnalytics:-false}}
+      PLAUSIBLE_SCRIPT_URL: ${PLAUSIBLE_SCRIPT_URL:-}
     build:
       context: .
       dockerfile: ./Dockerfile.frontend
-      network: host
+      target: runner
     ports:
       - "127.0.0.1:3000:3000"
     networks:
+      - icv-app
       - icv-network
 
   icv-backend:
     container_name: icv-backend
-    image: ghcr.io/marcoschaefert/icv-backend:test
+    image: ghcr.io/marcoschaefert/icv-backend:${ICV_IMAGE_TAG:-latest}
     restart: unless-stopped
+    stop_grace_period: 120s
+    logging: *default-logging
     build:
       context: .
       dockerfile: ./backend/Dockerfile.backend
-      network: host
+      target: production
     ports:
       - "127.0.0.1:5222:5222"
-    networks:
-      - icv-network
     depends_on:
       - icv-database
       - icv-redis
@@ -99,11 +122,17 @@ services:
       # Global response-cache budget. backend/cache.py divides it across
       # Gunicorn workers so the configured limit is not multiplied per process.
       CACHE_TOTAL_MB: ${CACHE_TOTAL_MB:-512}
+    networks:
+      - icv-internal
+      - icv-app
 
 volumes:
-  db-data-icv:
+  db-data:
 
 networks:
+  icv-internal:
+    internal: true
+  icv-app:
   icv-network:
+    external: false
     name: icv-network
-    driver: bridge

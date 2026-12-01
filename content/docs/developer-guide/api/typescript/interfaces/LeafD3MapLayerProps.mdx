@@ -20,7 +20,7 @@ props contract. Use the companion factory function
 The component supports three heterogeneous data streams rendered as
 independent visual layers:
 1. **Grid data** – environmental or model-prediction cells rendered by
-   [useWebGLGridLayer](../functions/useWebGLGridLayer) on a GPU-backed canvas.
+   [useDeckGridLayer](../functions/useDeckGridLayer) via deck.gl (with automatic Canvas 2D fallback).
 2. **Presence data** – point observations (e.g. mosquito sightings or
    epidemiological case aggregates) rendered as D3 circles / image overlays.
 3. **Sequence metadata** – per-country donut charts showing
@@ -53,7 +53,7 @@ const config: LeafD3MapLayerProps = LeafD3MapLayerProps(
  - [LeafD3MapLayerProps](../functions/LeafD3MapLayerProps) (factory function)
  - [LeafD3MapLayerComponent](../functions/LeafletGridLayer) for the primary map component consumer.
  - [useInterfaceContext](../functions/useInterfaceContext) for multi-view state context synchronization.
- - [useWebGLGridLayer](../functions/useWebGLGridLayer) for the active spatial grid and polygon layer.
+ - [useDeckGridLayer](../functions/useDeckGridLayer) for the active spatial grid and polygon layer.
  - [useGetJSONData](../functions/useGetJSONData) for API payload fetching and LRU caching.
  - [useGridDataParser](../functions/useGridDataParser) for geometry indexing.
 
@@ -350,7 +350,7 @@ Actual rendered size is scaled by a `d3.scaleSqrt` based on sample count.
 
 > **defaultLayerOpacity**: `number`
 
-Initial opacity of the WebGL grid and presence-marker overlays.
+Initial opacity of the deck.gl grid and presence-marker overlays.
 Range: `[0, 1]`.
 
 ##### Default Value
@@ -450,7 +450,7 @@ fetch and render.
 
 > **isGridData**: `boolean`
 
-Fetch and render the spatial grid on the Leaflet WebGL canvas overlay.
+Fetch and render the spatial grid on the Leaflet deck.gl (or Canvas 2D fallback) overlay.
 
 #### isPresenceData
 
@@ -530,7 +530,7 @@ Fill opacity for country polygons. Range `[0, 1]`.
 ##### Default Value
 
 ```ts
-0.0
+1
 ```
 
 #### backgroundColor

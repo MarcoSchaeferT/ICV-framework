@@ -91,7 +91,7 @@ Dependency direction matters: pages import reusable components and hooks from th
 
 ## Public API contract
 
-TypeDoc reads `src/framework/index.ts`; an export in an implementation file outside that barrel does not enter the generated reference. The barrel catalogues the documented surface, including Leaflet map components and their WebGL grid overlay. Application code uses direct imports from the owning modules so each dependency stays visible; `@/framework` is an in-repository TypeDoc entry point, not a published package. Review the [public TypeScript surface](./architecture#public-typescript-surface) and the symbol's runtime requirements before integrating it.
+TypeDoc reads `src/framework/index.ts`; an export in an implementation file outside that barrel does not enter the generated reference. The barrel catalogues the documented surface, including Leaflet map components and their deck.gl (with Canvas 2D fallback) grid overlay. Application code uses direct imports from the owning modules so each dependency stays visible; `@/framework` is an in-repository TypeDoc entry point, not a published package. Review the [public TypeScript surface](./architecture#public-typescript-surface) and the symbol's runtime requirements before integrating it.
 
 - Import components, hooks, and types from their owning modules, using `@/components/...` or `@/app/...` when a relative path would obscure the location. Group symbols from the same module in one import.
 - Keep page-specific helpers next to the page until a concrete reuse need justifies moving them.

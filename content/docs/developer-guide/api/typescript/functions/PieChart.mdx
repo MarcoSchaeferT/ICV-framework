@@ -7,27 +7,18 @@ title: PieChart
 
 ***
 
-> **PieChart**(`props`): `Element`
+> **PieChart**(`__namedParameters`): `Element`
 
-Chooses the generic or linked categorical pie-chart implementation.
+Standard categorical pie chart backed by [StandardCartesianChart](StandardCartesianChart).
 
 ## Parameters
 
-### props
+### \_\_namedParameters
 
-Pie-chart configuration, including the optional data mode.
-
-#### ChartProps
+#### chartProps
 
 [`PieChartProps`](../interfaces/PieChartProps)
 
 ## Returns
 
 `Element`
-
-A generic row-oriented chart or the linked category breakdown.
-
-## Remarks
-
-Defaults to `dataMode = "linked"` when omitted. Generic mode reads the shared relation from `ChartDatasetProvider`;
-linked mode consumes the configured URL or bundled demonstration records.

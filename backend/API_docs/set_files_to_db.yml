@@ -6,7 +6,16 @@ description: >-
   and returns an upload_id after scheduling background ingestion. Poll
   /api/uploadStatus?id=<upload_id> for progress and processing errors. The
   temporary files are removed after the batch succeeds or fails; processing
-  errors are reported through upload status, not this initial response.
+  errors are reported through upload status, not this initial response. Each
+  file is built in a private PostgreSQL staging relation. Only after COPY and
+  optional country assignment succeed is its public relation replaced in one
+  transaction; failure before publication preserves the prior relation.
+  Files in a multipart batch publish separately, so a later file failing does
+  not undo an earlier file. The relation cache is invalidated immediately
+  after publication; without Redis, invalidation reaches only the worker that
+  handled the upload. Metadata enrichment follows publication and is
+  best-effort. Background ingestion runs in a worker-local thread rather than
+  a durable queue, so worker termination may interrupt an active upload.
 consumes:
   - multipart/form-data
 parameters:
@@ -16,6 +25,7 @@ parameters:
     required: true
     type: file
     collectionFormat: multi
+    example: mosquito_data.csv
 responses:
   200:
     description: Files saved, background processing started
@@ -48,19 +58,19 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               description: Error message.
           examples:
             no_files_part:
               value:
-                ERROR: "No files part in the request"
+                error: "No files part in the request"
             no_selected_files:
               value:
-                ERROR: "No selected files"
+                error: "No selected files"
             no_files_saved:
               value:
-                ERROR: "No files were saved"
+                error: "No files were saved"
   500:
     description: Error finalizing a streamed upload file before background processing starts.
     content:
@@ -68,7 +78,7 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               description: Detailed error message.
               example: "Error finalizing file: Upload stream has no filesystem destination"

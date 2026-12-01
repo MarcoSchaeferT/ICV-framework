@@ -7,7 +7,7 @@ title: useGetJSONData
 
 ***
 
-> **useGetJSONData**(`url`, `isAllowed?`): \[`isLoadingData`: `boolean`, `data`: [`DatabaseResponse`](../interfaces/DatabaseResponse)\]
+> **useGetJSONData**(`url`, `isAllowed?`, `reloadKey?`): \[`isLoadingData`: `boolean`, `data`: [`DatabaseResponse`](../interfaces/DatabaseResponse)\]
 
 Fetches JSON with a bounded browser cache and shared in-flight GET requests.
 
@@ -25,14 +25,21 @@ Absolute or relative API URL string to fetch.
 
 Set to `false` to skip fetching; omitted values allow the request.
 
+### reloadKey?
+
+`number` = `0`
+
+Optional counter or key incremented after cache eviction to
+  re-evaluate the same URL in a mounted component.
+
 ## Returns
 
 \[`isLoadingData`: `boolean`, `data`: [`DatabaseResponse`](../interfaces/DatabaseResponse)\]
 
 A tuple `[isLoadingData, data]`:
 - `isLoadingData`: True while the current URL is pending or initializing.
-- `data`: Parsed JSON on success, an `{ error }` object on failure, or an empty
-  object while disabled or before data is available.
+- `data`: Parsed JSON on success, an `{ error, httpStatus? }` object on failure,
+  or an empty object while disabled or before data is available.
 
 ## Remarks
 
@@ -41,7 +48,10 @@ initial render; responses expire after five minutes. Least recently used
 eviction limits the cache to 32 entries and an estimated 256 MiB. Concurrent
 subscribers to the same URL share a request. Its controller aborts when the
 last subscriber releases it. Errors are returned in `data.error`, not thrown.
-The hook does not request images, streams, or mutation endpoints.
+For `/api/getDataFromDB`, the complete validated error envelope is retained
+even when the HTTP status is non-2xx. Other JSON endpoints return
+`{ error, httpStatus? }` on non-2xx responses. The hook does not request
+images, streams, or mutation endpoints.
 
 ## See
 

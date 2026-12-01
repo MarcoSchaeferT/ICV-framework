@@ -71,6 +71,25 @@ class ConnectionPoolTests(unittest.TestCase):
             self.assertEqual(pool.kwargs["max_size"], 4)
             self.assertEqual(pool.kwargs["timeout"], 30)
 
+    def test_urlsplit_parses_encoded_credentials_and_maps_host_outside_docker(self):
+        env = {
+            "DATABASE_URL": "postgresql://davis_user:p%40ss%3Aword@icv-database:5433/icv_db?sslmode=disable",
+            "IS_DOCKER": "false",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            params = db_utils.get_db_connection_params()
+
+        self.assertEqual(
+            params,
+            {
+                "host": "localhost",
+                "port": 5433,
+                "user": "icv_user",
+                "password": "p@ss:word",
+                "dbname": "icv_db",
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

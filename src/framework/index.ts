@@ -5,7 +5,7 @@
  * This barrel is the only entry point consumed by TypeDoc. It catalogues documented Vis. Interface contracts; application
  * modules import their owning files directly so dependencies remain visible and do not cycle through this barrel.
  * Generated TypeDoc examples can use `@/framework` to illustrate the documented export surface.
- * The WebGL grid helper renders an overlay within the primary Leaflet map.
+ * The deck.gl grid helper renders a GPU-accelerated overlay (with automatic Canvas 2D fallback) within the primary Leaflet map.
  *
  * @packageDocumentation
  */
@@ -14,6 +14,7 @@
 export {
   apiRoutes,
   type DataQueryTask,
+  type DatabaseQueryParams,
   type MapName,
 } from '@/app/api_routes';
 export { aggregateRKI, type RkiAggregationCommand } from '@/app/api_commands';
@@ -23,6 +24,15 @@ export {
   useGetJSONData,
 } from '@/app/hooks/useFetchAndCache';
 export type { dbDATA as DatabaseResponse } from '@/app/const_store';
+export {
+  isDatabaseQueryResponse,
+  type DatabaseQueryResponse,
+  type DatabaseQuerySuccess,
+  type DatabaseQueryFailure,
+  type DatabaseQueryPayload,
+  type DatabaseQueryRow,
+  type DatabaseFeatureSeries,
+} from '@/app/db_query_contract';
 
 /** Shared dataset selection for composable chart layouts. */
 export {
@@ -40,7 +50,15 @@ export {
   type mapMouseEvents as MapMouseEvents,
 } from '@/components/contexts/InterfaceContext';
 
-/** Reusable Vis. Interface cards and tables. */
+/** Reusable Vis. Interface page shells, grids, cards, and tables. */
+export {
+  ViewPageShell,
+  SwapyGrid,
+  ViewCard,
+  type ViewPageShellProps,
+  type SwapyGridProps,
+  type ViewCardProps,
+} from '@/components/layout/ViewComposition';
 export {
   default as CardWrapper,
   CardPropsClass,
@@ -48,7 +66,8 @@ export {
 } from '@/components/layout/CardWrapper';
 export {
   default as DataTable,
-  type dataTableComponentT as DataTableProps,
+  DataTableProps,
+  type DataTableComponentProps,
 } from '@/components/DataTable';
 export type {
   DataTableData,
@@ -59,10 +78,24 @@ export { dataTableFeatures } from '@/components/dataTableFeatures';
 
 /** Cartesian and categorical chart components. */
 export {
-  default as GenericCartesianChart,
-  DEFAULT_GENERIC_CHART_ROW_LIMIT,
-  type GenericChartKind,
-} from '@/components/plots/generic/GenericCartesianChart';
+  type BaseCartesianChartProps,
+  type CartesianAxisProps,
+  type ChartKind,
+  type ChartPoint,
+  type xValSelection,
+  type LineChartBaseProps,
+} from '@/components/plots/cartesianChartsSetup/base/cartesianChartBaseContracts';
+export {
+  default as StandardCartesianChart,
+  type StandardCartesianChartProps,
+  type StandardOnlyChartProps,
+} from '@/components/plots/cartesianChartsSetup/standard/StandardCartesianChart';
+export { DEFAULT_GENERIC_CHART_ROW_LIMIT } from '@/components/plots/shared/chartMetadata';
+export {
+  GenericCartesianChart,
+  type GenericDatasetCartesianChartProps,
+  type GenericCartesianChartProps,
+} from '@/components/plots/cartesianChartsSetup/generic/GenericCartesianChart';
 export {
   default as BarChart,
   BarchartProps,
@@ -74,7 +107,27 @@ export {
 export {
   default as PieChart,
   PieChartProps,
+  type PieChartDatum,
 } from '@/components/plots/piechart/piechart';
+export { availableColorMapsAll } from '@/components/plots/colorMaps';
+export {
+  type BaseHeatmapProps,
+  type HeatmapColorScheme,
+  type HeatmapDatum,
+  type HeatmapInteractionEvent,
+} from '@/components/plots/heatmap/base/heatmapBaseRenderer';
+export {
+  type StandardHeatmapProps,
+} from '@/components/plots/heatmap/standard/StandardHeatmap';
+export {
+  default as Heatmap,
+  HeatmapProps,
+} from '@/components/plots/heatmap/heatmap';
+export {
+  default as GenericHeatmap,
+  type GenericHeatmapProps,
+  type GenericDatasetHeatmapProps,
+} from '@/components/plots/heatmap/generic/GenericHeatmap';
 
 /** Leaflet map building blocks. */
 export {
@@ -90,7 +143,6 @@ export type {
   GridCellSize,
   MapCoordinates,
   MapDimensions,
-  MapGridResponseV1,
   VisDataT,
 } from '@/components/plots/maps/types';
 export {
@@ -99,10 +151,16 @@ export {
   type UseGridDataParserResult,
 } from '@/components/plots/maps/hooks/useGridDataParser';
 export {
-  useWebGLGridLayer,
-  type UseWebGLGridLayerParams,
-} from '@/components/plots/maps/hooks/useWebGLGridLayer';
-export type { PolygonStyleOptions } from '@/components/plots/maps/webgl/WebGLRendererTypes';
+  useDeckGridLayer,
+  type UseDeckGridLayerParams,
+} from '@/components/plots/maps/hooks/useDeckGridLayer';
+export type {
+  ColorRGBA,
+  GridCellBuffers,
+  MapLabelDatum,
+  MapPointDatum,
+  PolygonStyleOptions,
+} from '@/components/plots/maps/deck/MapRendererTypes';
 export {
   useMapPosition,
   type UseMapPositionParams,

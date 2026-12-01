@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   ColumnDef,
   flexRender,
@@ -23,6 +23,7 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -33,7 +34,7 @@ import {
   NavArrowUp,
   Search,
 } from "iconoir-react";
-import { twMerge } from "tailwind-merge";
+import { cn } from "@/lib/utils";
 import {
   dataTableFeatures,
   type DataTableData,
@@ -53,6 +54,37 @@ import { useLoadingTask, LoadingSpinnerAnimation } from "./plots/maps/utils/load
 // Stable references to prevent re-render loops
 const EMPTY_ARRAY: DataTableData[] = [];
 const NO_DATA_FALLBACK: DataTableData[] = [{ no_data: "" }];
+const DEFAULT_TABLE_ROW_LIMIT = 2000;
+
+interface ColumnMetadataRow {
+  column_name?: string;
+  dimension?: string;
+  description?: string;
+  availability?: boolean;
+}
+
+function isHiddenTableColumnKey(key: string): boolean {
+  return (
+    key.startsWith("_") ||
+    key.includes("geometry") ||
+    key === "id" ||
+    key === "pdb_content" ||
+    key === "score_matrix"
+  );
+}
+
+/** Formats primitive, nullish, and nested JSON/array cell values safely for React rendering. */
+function formatCellValue(value: unknown): string | number {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string" || typeof value === "number") return value;
+  if (typeof value === "boolean") return String(value);
+  if (value instanceof Date) return value.toISOString();
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
 
 /**
  * Configuration for a database-backed data table.
@@ -66,36 +98,78 @@ const NO_DATA_FALLBACK: DataTableData[] = [{ no_data: "" }];
  *
  * @example
  * ```tsx
- * import { CardPropsClass, type DataTableProps } from "@/framework";
+ * import { DataTable, DataTableProps } from "@/framework";
  *
- * const config: DataTableProps = {
- *   relationName: "dengue_serotypes",
- *   cardProps: CardPropsClass(
- *     "regional-data-table",
- *     "Regional observations",
- *     "Select a row to coordinate linked views",
- *     "Source: Surveillance",
- *   ),
- *   onClickEvent: (row) => console.log(row.original),
- * };
+ * const tableConfig = DataTableProps("dengue_serotypes");
+ * tableConfig.onClickEvent = (row) => console.log(row.original);
+ *
+ * <DataTable tableProps={tableConfig} />;
  * ```
  */
-export interface dataTableComponentT {
+export interface DataTableProps {
   /** Public database relation whose current snapshot populates the table. */
-  relationName: string,
+  relationName: string;
   /** Optional date filter for relations with dated snapshots. */
-  targetDate?: string,
+  targetDate?: string;
   /** Column containing a unique, stable row key; defaults to `id`, then the source index. @defaultValue "id" */
-  rowKeyColumn?: string,
-  /** Standard Vis. Interface card presentation. */
-  cardProps: CardPropsClass,
+  rowKeyColumn?: string;
+  /** Optional Vis. Interface card presentation (not required inside {@link ViewCard}). */
+  cardProps?: CardPropsClass;
   /** Optional row-click handler receiving the record and its stable table key. */
-  onClickEvent?: (row: DataTableRow, rowKey: string) => void,
+  onClickEvent?: (row: DataTableRow, rowKey: string) => void;
   /** Column used to match an external selection; the matching row is paged into view. */
-  selectedRowColumn?: string,
+  selectedRowColumn?: string;
   /** Value to locate in `selectedRowColumn`; omit to disable linked selection. */
+  selectedRowValue?: string | number;
+  /** Maximum rows requested from `/api/getDataFromDB`; pass `-1` for unbounded reads. @defaultValue 2000 */
+  rowLimit?: number;
+}
+
+/**
+ * Creates a complete data-table configuration object matching the framework's props-builder pattern.
+ *
+ * @param relationName - Public database relation whose current snapshot populates the table.
+ * @param targetDate - Optional date filter for relations with dated snapshots.
+ * @param rowKeyColumn - Column containing a unique, stable row key.
+ * @param cardProps - Optional card presentation configuration.
+ * @param onClickEvent - Optional row-click handler.
+ * @param selectedRowColumn - Column used to match an external selection.
+ * @param selectedRowValue - Value to locate in `selectedRowColumn`.
+ * @param rowLimit - Maximum rows requested from `/api/getDataFromDB` (`-1` for unbounded).
+ * @returns A {@link DataTableProps} configuration object accepted via `tableProps`, `props`, or spread JSX props.
+ */
+export function DataTableProps(
+  relationName: string,
+  targetDate?: string,
+  rowKeyColumn = "id",
+  cardProps?: CardPropsClass,
+  onClickEvent?: (row: DataTableRow, rowKey: string) => void,
+  selectedRowColumn?: string,
   selectedRowValue?: string | number,
-};
+  rowLimit?: number,
+): DataTableProps {
+  return {
+    relationName,
+    targetDate,
+    rowKeyColumn,
+    cardProps,
+    onClickEvent,
+    selectedRowColumn,
+    selectedRowValue,
+    rowLimit,
+  };
+}
+
+/** Backwards-compatible type alias for {@link DataTableProps}. */
+export type dataTableComponentT = DataTableProps;
+/** Backwards-compatible factory alias for {@link DataTableProps}. */
+export const dataTableComponentT = DataTableProps;
+
+/** Props accepted by {@link DataTableComponent} (direct props, `{ tableProps }`, or `{ props }`). */
+export type DataTableComponentProps =
+  | DataTableProps
+  | { tableProps: DataTableProps }
+  | { props: DataTableProps };
 
 
 
@@ -152,38 +226,44 @@ function DebouncedInput({
  * Fetches all columns (`feature: "ALL"`) for `relationName` via {@link useGetJSONData} and
  * aligns numeric feature values with localized physical units from {@link alignFeature_to_Metadata}.
  *
- * @param props - Relation, card, and optional linked-selection settings defined in {@link dataTableComponentT}.
+ * @param input - Relation, card, and optional linked-selection settings defined in {@link DataTableProps}, passed directly or via `tableProps` / `props`.
  * @returns A rendered table view with debounced global search, column sorting, pagination, and linked row selection.
  *
  * @remarks
  * When `selectedRowColumn` and `selectedRowValue` match a row in the dataset, the table
  * automatically switches to the page containing that record and scrolls the row into view.
  *
- * @see {@link dataTableComponentT} for configuration options.
+ * @see {@link DataTableProps} for configuration options.
  * @see {@link dataTableFeatures} for the registered TanStack Table feature bundle.
  *
  * @example
  * ```tsx
- * import { CardPropsClass, DataTable } from "@/framework";
+ * import { DataTable, DataTableProps } from "@/framework";
  *
- * const cardProps = CardPropsClass(
- *   "surveillance-table",
- *   "Dengue Surveillance Records",
- *   "Click a row to inspect regional observations",
- *   "Source: ECDC / WHO",
- * );
+ * const tableProps = DataTableProps("dengue_serotypes");
+ * tableProps.selectedRowColumn = "country";
+ * tableProps.selectedRowValue = "Brazil";
+ * tableProps.onClickEvent = (row, rowKey) => console.log(rowKey, row.original);
  *
- * <DataTable
- *   relationName="dengue_serotypes"
- *   cardProps={cardProps}
- *   selectedRowColumn="country"
- *   selectedRowValue="Brazil"
- *   onClickEvent={(row, rowKey) => console.log(rowKey, row.original)}
- * />
+ * <DataTable tableProps={tableProps} />
  * ```
  */
-const DataTableComponent = (props: dataTableComponentT) => {
-  const { relationName, targetDate, rowKeyColumn = "id", onClickEvent, selectedRowColumn, selectedRowValue } = props;
+const DataTableComponent = (input: DataTableComponentProps) => {
+  const resolvedProps =
+    "tableProps" in input
+      ? input.tableProps
+      : "props" in input
+        ? input.props
+        : input;
+  const {
+    relationName,
+    targetDate,
+    rowKeyColumn = "id",
+    onClickEvent,
+    selectedRowColumn,
+    selectedRowValue,
+    rowLimit = DEFAULT_TABLE_ROW_LIMIT,
+  } = resolvedProps;
 
   // get current locale/language
   const locale = useLocale() as Locale;
@@ -192,34 +272,106 @@ const DataTableComponent = (props: dataTableComponentT) => {
 
   // state variables and setters
   const [globalFilter, setGlobalFilter] = React.useState("");
-  const [rowHoverID, setRowHoverID] = useState<string | null>(null);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const selectedRowRef = useRef<HTMLTableRowElement>(null);
 
-  const [sorting, setSorting] = useState<SortingState>([]) // can set initial sorting state here
+  const [sorting, setSorting] = useState<SortingState>([]); // can set initial sorting state here
+  const handleGlobalFilterChange = useCallback((value: string | number) => {
+    setGlobalFilter(String(value));
+  }, []);
 
 
-  // data loading
-  const [isLoading_TableData, rawTableData] = useGetJSONData(apiRoutes.fetchDbData({
-    relationName,
-    feature: "ALL",
-    targetDate,
-  }));
+  // 1. Fetch relation-scoped metadata first so we only SELECT visible (and key) columns
+  const metaLang = locale === "de" ? "de" : "en";
+  const [isLoading_Metadata, rawColumnMetadata] = useGetJSONData(
+    apiRoutes.columnMetadata({ relationName, lang: metaLang }),
+  );
 
-  const L_tableLoader = useLoadingTask('Table Data');
+  const { metaData, visibleColumns, selectColumns, hasRelationMetadata } = useMemo(() => {
+    const map: metaDataT = {};
+    const visible: string[] = [];
+    const knownCols = new Set<string>();
+
+    if (Array.isArray(rawColumnMetadata) && rawColumnMetadata.length > 0) {
+      for (const entry of rawColumnMetadata as ColumnMetadataRow[]) {
+        const colName = typeof entry?.column_name === "string" ? entry.column_name : "";
+        if (!colName) continue;
+        knownCols.add(colName);
+        const availability = Boolean(entry.availability);
+        map[colName] = {
+          valuename: colName,
+          dimension: entry.dimension ?? "",
+          description: entry.description ?? "",
+          availability,
+        };
+        if (availability && !isHiddenTableColumnKey(colName)) {
+          visible.push(colName);
+        }
+      }
+    }
+
+    const requiredKeys = [rowKeyColumn, selectedRowColumn].filter(
+      (col): col is string =>
+        typeof col === "string" && col.length > 0 && knownCols.has(col) && !visible.includes(col),
+    );
+
+    return {
+      metaData: map,
+      visibleColumns: visible,
+      selectColumns: [...visible, ...requiredKeys],
+      hasRelationMetadata: knownCols.size > 0,
+    };
+  }, [rawColumnMetadata, rowKeyColumn, selectedRowColumn]);
+
+  // 2. Build the table data query URL once metadata has resolved:
+  //    - If relation metadata exists and specifies visible columns, project only those (+ key cols)
+  //    - If relation metadata has no entries at all, fall back to feature="ALL"
+  //    - If metadata exists and hides every column, skip fetching table rows
+  const tableDataURL = useMemo(() => {
+    if (isLoading_Metadata) return "";
+    if (hasRelationMetadata) {
+      if (visibleColumns.length === 0) return "";
+      return apiRoutes.fetchDbData({
+        relationName,
+        feature: "ALL",
+        features: selectColumns,
+        targetDate,
+        limit: rowLimit,
+      });
+    }
+    return apiRoutes.fetchDbData({
+      relationName,
+      feature: "ALL",
+      targetDate,
+      limit: rowLimit,
+    });
+  }, [isLoading_Metadata, hasRelationMetadata, visibleColumns.length, selectColumns, relationName, targetDate, rowLimit]);
+
+  const [isLoading_TableData, rawTableData] = useGetJSONData(tableDataURL);
+  const isLoading = isLoading_Metadata || isLoading_TableData;
+
+  const { start: startMetadataLoading, stop: stopMetadataLoading } = useLoadingTask('Table Metadata');
+  const { start: startTableLoading, stop: stopTableLoading } = useLoadingTask('Table Data');
+
+  useEffect(() => {
+    if (isLoading_Metadata) {
+      startMetadataLoading();
+    } else {
+      stopMetadataLoading();
+    }
+  }, [isLoading_Metadata, startMetadataLoading, stopMetadataLoading]);
+
   useEffect(() => {
     if (isLoading_TableData) {
-      L_tableLoader.start();
+      startTableLoading();
     } else {
-      L_tableLoader.stop();
+      stopTableLoading();
     }
-  }, [isLoading_TableData, L_tableLoader]);
-  const [, rawMetaData] = useGetJSONData(apiRoutes.getDatasetsMetadata({ LANGID: locale }));
-  
+  }, [isLoading_TableData, startTableLoading, stopTableLoading]);
+
   // *** SAFEGUARD 1: Default to empty object if rawTableData is null/undefined ***
   const tableData = (rawTableData || {}) as dbDATA;
-  const metaData = useMemo(() => (rawMetaData || {}) as unknown as metaDataT, [rawMetaData]);
 
   // *** SAFEGUARD 2: Extract response array safely ***
   
@@ -237,7 +389,7 @@ const DataTableComponent = (props: dataTableComponentT) => {
     const columnDefs: ColumnDef<DataTableFeatures, DataTableData, any>[] = [];
 
     // If loading, we might return empty or specific skeleton columns (returning empty for now)
-    if (isLoading_TableData) return columnDefs;
+    if (isLoading) return columnDefs;
 
     // *** SAFEGUARD 3: Check explicitly for empty data ***
     if (!hasData) {
@@ -250,26 +402,29 @@ const DataTableComponent = (props: dataTableComponentT) => {
       return columnDefs;
     }
 
-    // *** SAFEGUARD 4: Only access keys if data exists (prefer DB ordinal order in tableData.header) ***
-    const columnKeys = (Array.isArray(tableData.header) && tableData.header.length > 0)
-      ? tableData.header
-      : Object.keys(safeTableData[0]);
+    // *** SAFEGUARD 4: Only access keys if data exists (prefer visible metadata order, then DB header) ***
+    const columnKeys =
+      visibleColumns.length > 0
+        ? visibleColumns
+        : Array.isArray(tableData.header) && tableData.header.length > 0
+          ? tableData.header
+          : Object.keys(safeTableData[0]);
 
     columnKeys.forEach((key) => {
-      if (!key.startsWith("_") && !key.includes("geometry") && key !== "id") {
+      if (!isHiddenTableColumnKey(key)) {
         const colMeta = metaData[key];
-        const isAvailable = colMeta?.availability === "1" || colMeta?.availability === undefined;
+        const isAvailable = colMeta?.availability === true || colMeta?.availability === undefined;
         if (isAvailable) {
           columnDefs.push({
             header: key,
             accessorKey: key,
-            cell: (info) => info.getValue(),
+            cell: (info) => formatCellValue(info.getValue()),
           });
         }
       }
     });
     return columnDefs;
-  }, [isLoading_TableData, safeTableData, hasData, tableData.header, metaData]);
+  }, [isLoading, visibleColumns, safeTableData, hasData, tableData.header, metaData]);
 
 
 
@@ -347,7 +502,7 @@ const DataTableComponent = (props: dataTableComponentT) => {
 
   // Scroll only the table viewport after the selected row has rendered on its page.
   useEffect(() => {
-    if (!selectedRowId || isLoading_TableData) return;
+    if (!selectedRowId || isLoading) return;
     const frame = requestAnimationFrame(() => {
       const container = scrollContainerRef.current;
       const selectedRow = selectedRowRef.current;
@@ -366,11 +521,11 @@ const DataTableComponent = (props: dataTableComponentT) => {
       container.scrollTo({ top: Math.max(0, top), behavior });
     });
     return () => cancelAnimationFrame(frame);
-  }, [selectedRowId, pageIndex, pageSize, sorting, globalFilter, safeTableData, isLoading_TableData]);
+  }, [selectedRowId, pageIndex, pageSize, sorting, globalFilter, safeTableData, isLoading]);
 
 
   // *** create the table **** //
-  if (isLoading_TableData) {
+  if (isLoading) {
     return <><div className="size-full p-2 relative flex flex-col">Loading...</div><LoadingSpinnerAnimation /></>;
   }
     return (
@@ -379,7 +534,7 @@ const DataTableComponent = (props: dataTableComponentT) => {
       <div className="mb-2 flex justify-between gap-4">
           <DebouncedInput
             value={globalFilter ?? ""}
-            onChange={(value) => setGlobalFilter(String(value))}
+            onChange={handleGlobalFilterChange}
             placeholder={t?.rich('searchfield', {...t_richConfig})?.toString() || ''}
             disabled={!hasData}
             className={!hasData ? "opacity-50 cursor-not-allowed" : ""}
@@ -398,15 +553,17 @@ const DataTableComponent = (props: dataTableComponentT) => {
               />
             </SelectTrigger>
             <SelectContent className="bg-surface-light text-text-foreground">
-              {[10, 20, 30, 40, 50].map((pageSize) => (
-                <SelectItem
-                  className="text-text-foreground"
-                  key={pageSize}
-                  value={String(pageSize)}
-                >
-                   {t?.rich('dropdown', {...t_richConfig})} {pageSize}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                {[10, 20, 30, 40, 50].map((pageSize) => (
+                  <SelectItem
+                    className="text-text-foreground"
+                    key={pageSize}
+                    value={String(pageSize)}
+                  >
+                     {t?.rich('dropdown', {...t_richConfig})} {pageSize}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
         </div>
@@ -427,9 +584,9 @@ const DataTableComponent = (props: dataTableComponentT) => {
                           className="px-2.5 py-2 text-start font-semibold hover:bg-gray-300 transition-colors"
                         >
                           <div title={metaData && !('error' in metaData) ? metaData[header.column.id]?.description : undefined} 
-                            className={twMerge(
+                            className={cn(
                               "flex items-center gap-2",
-                               "cursor-pointer",
+                              "cursor-pointer",
                             )}
                             onClick={() => {
                               if (header.column.getCanSort()) {
@@ -456,50 +613,56 @@ const DataTableComponent = (props: dataTableComponentT) => {
               <TableBody className="group text-sm border-surface-default bg-surface-light dark:text-white">
                 {table.getRowModel().rows.map((row) => (
                     <tr
-                    onMouseEnter={() => hasData && setRowHoverID(row.id)}
-                    onMouseLeave={() => hasData && setRowHoverID(null)}
                     onClick={() => handleRowClick(row)}
                     key={row.id}
                     ref={row.getIsSelected() ? selectedRowRef : null}
-                    className={`border-b border-surface last:border-0 ${
-                      !hasData 
-                      ? "cursor-not-allowed opacity-60"
-                      : row.getIsSelected()
-                      ? "bg-[#ffc46c] cursor-pointer"
-                      : rowHoverID === row.id
-                      ? "bg-primary-foreground cursor-pointer"
-                      : "bg-secondary-light cursor-pointer"
-                    } `}
+                    className={cn(
+                      "border-b border-surface last:border-0 transition-colors",
+                      !hasData
+                        ? "cursor-not-allowed opacity-60"
+                        : row.getIsSelected()
+                          ? "bg-[#ffc46c] cursor-pointer"
+                          : "bg-secondary-light hover:bg-primary-foreground cursor-pointer",
+                    )}
                     >
-                    {row.getVisibleCells().map((cell, idx) => (
-                      <TableCell
-                      key={idx}
-                      className={`p-3 place-content-center text-${
-                        typeof cell.renderValue() === "string"
-                        ? "left"
-                        : "center"
-                      }`}
-                      >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext()
-                      )}
-                      </TableCell>
-                    ))}
+                    {row.getVisibleCells().map((cell) => {
+                      const cellValue = cell.getValue();
+                      return (
+                        <TableCell
+                          key={cell.id}
+                          className={cn(
+                            "p-3 place-content-center",
+                            typeof cellValue === "string" ? "text-left" : "text-center",
+                          )}
+                        >
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext(),
+                          )}
+                        </TableCell>
+                      );
+                    })}
                     </tr>
                 ))}
               </TableBody>
             </Table>
          
 
-          <div className="mt-2 flex flex-wrap justify-between gap-4">
-            <span className="flex items-center gap-1 ">
-              <div className="text-sm ml-1 text-text-foreground ">{t?.rich('page', {...t_richConfig})}</div>
-              <div className="text-sm text-text-foreground ">
-                {table.state.pagination.pageIndex + 1} {t?.rich('pageOf', {...t_richConfig})}{" "}
-                {table.getPageCount().toLocaleString()}
-              </div>
-            </span>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex items-center gap-1">
+                <div className="text-sm ml-1 text-text-foreground">{t?.rich('page', {...t_richConfig})}</div>
+                <div className="text-sm text-text-foreground">
+                  {table.state.pagination.pageIndex + 1} {t?.rich('pageOf', {...t_richConfig})}{" "}
+                  {table.getPageCount().toLocaleString()}
+                </div>
+              </span>
+              {tableData.isTruncated && (
+                <span className="text-xs text-text-foreground/70">
+                  ({t("truncated", { count: (tableData.rowLimit ?? safeTableData.length).toLocaleString() })})
+                </span>
+              )}
+            </div>
             <div className="flex items-center mb-1 gap-2">
               <Button
                 variant="outline"

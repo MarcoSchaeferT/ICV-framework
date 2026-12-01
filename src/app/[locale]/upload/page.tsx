@@ -1,9 +1,6 @@
-"use client";
 import FileUploadForm from "@/components/Upload";
-import { ViewMainInfoComponent } from "@/components/ViewPageMainInfo";
-import { t_richConfig } from "@/app/const_store";
 import MdxLayout from "@/mdx-layout";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { MDXContentProvider } from "@messages/markdown/MDXContentProvider";
 import { Link } from "@/i18n/routing";
 import { TableRows } from "iconoir-react";
@@ -11,7 +8,6 @@ import { TableRows } from "iconoir-react";
 /** Returns the localized dataset-ingestion page and upload requirements. */
 export default function UplaodPage() {
 
-    const t = useTranslations("page_upload");
     const locale = useLocale();
    const MDX_content = MDXContentProvider[locale].pages.Upload.requirements;
 

@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ThemeProvider } from 'next-themes';
 
-let hasMountedThemeProvider = false;
+const CLIENT_SCRIPT_PROPS = { type: 'application/x-icv-theme-init' } as const;
 
-/** Keeps the documentation theme across locale changes without rerunning its startup script. */
+/**
+ * Keeps the documentation theme across locale changes without triggering React 19's
+ * client-side `<script>` warning. On SSR, `next-themes` emits an executable inline
+ * `<script>` to prevent theme flash; on the client, marking the element with a
+ * non-JavaScript MIME type satisfies React's `isScriptDataBlock` check while
+ * `next-themes`'s `suppressHydrationWarning` keeps hydration clean.
+ */
 export default function DocumentationThemeProvider({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    hasMountedThemeProvider = true;
-  }, []);
-
   return (
     <ThemeProvider
       attribute="data-fd-theme"
@@ -19,8 +21,7 @@ export default function DocumentationThemeProvider({ children }: { children: Rea
       enableSystem
       enableColorScheme={false}
       disableTransitionOnChange
-      // React cannot execute an inline script added during client-side locale navigation.
-      scriptProps={hasMountedThemeProvider ? { type: 'application/x-icv-theme-init' } : undefined}
+      scriptProps={typeof window === 'undefined' ? undefined : CLIENT_SCRIPT_PROPS}
     >
       {children}
     </ThemeProvider>

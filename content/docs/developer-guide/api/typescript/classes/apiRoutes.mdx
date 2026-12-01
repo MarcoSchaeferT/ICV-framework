@@ -125,6 +125,30 @@ POST endpoint that creates or refreshes RKI state aggregates.
 
 ***
 
+### UPLOAD\_PDB\_FILE
+
+> `readonly` `static` **UPLOAD\_PDB\_FILE**: `string`
+
+POST endpoint that streams and stores PDB structure files in PostgreSQL.
+
+***
+
+### UPLOAD\_PDB\_SCORE\_MATRICES
+
+> `readonly` `static` **UPLOAD\_PDB\_SCORE\_MATRICES**: `string`
+
+POST endpoint that streams and stores CSV score matrices for existing PDB structures.
+
+***
+
+### LIST\_PDB\_STRUCTURES
+
+> `readonly` `static` **LIST\_PDB\_STRUCTURES**: `string`
+
+GET endpoint returning metadata for all stored PDB structures.
+
+***
+
 ### FETCH\_MAP\_DATA
 
 > `readonly` `static` **FETCH\_MAP\_DATA**: `object`
@@ -211,69 +235,9 @@ Fetch data from a DB relation.
 
 ##### params
 
+[`DatabaseQueryParams`](../interfaces/DatabaseQueryParams)
+
 Relation, feature, task, spatial filter, and temporal filter contract.
-
-###### relationName
-
-`string`
-
-###### feature?
-
-`string`
-
-###### features?
-
-`string`[]
-
-Columns returned together for generic chart views.
-
-###### limit?
-
-`number`
-
-Maximum rows returned by a multi-column chart request; -1 opts into unbounded debug mode.
-
-###### filterBy?
-
-`string`
-
-###### filterValue?
-
-`string`
-
-###### task?
-
-[`DataQueryTask`](../type-aliases/DataQueryTask)
-
-Optional aggregate or set operation performed on a single feature.
-
-###### responseFormat?
-
-`"map-grid-v1"`
-
-Optional response representation optimized for a specific consumer.
-
-###### groupBy?
-
-`string`
-
-Secondary grouping column used by grouped aggregate tasks.
-
-###### startDate?
-
-`string`
-
-###### endDate?
-
-`string`
-
-###### targetDate?
-
-`string`
-
-###### aggregation_level?
-
-`number`
 
 #### Returns
 
@@ -357,30 +321,6 @@ UI language and optional database relation.
 `string`
 
 Encoded metadata endpoint URL.
-
-***
-
-### getImage()
-
-> `static` **getImage**(`params`): `string`
-
-Builds the URL for an image managed by the backend.
-
-#### Parameters
-
-##### params
-
-Backend-relative image path.
-
-###### imagePath
-
-`string`
-
-#### Returns
-
-`string`
-
-Encoded image endpoint URL.
 
 ***
 
@@ -527,3 +467,43 @@ Relation identifier and supported metadata language.
 `string`
 
 Encoded column-metadata endpoint URL.
+
+***
+
+### pdbStructure()
+
+> `static` **pdbStructure**(`identifier`): `string`
+
+Builds the URL for fetching a stored PDB structure by exact filename or structure stem.
+
+#### Parameters
+
+##### identifier
+
+`string`
+
+Exact filename (e.g. `"1crn.pdb"`) or structure stem (`"1crn"`).
+
+#### Returns
+
+`string`
+
+Encoded PDB structure endpoint URL (`/api/pdb/<identifier>`).
+
+***
+
+### pdbScoreMatrix()
+
+> `static` **pdbScoreMatrix**(`identifier`): `string`
+
+Builds the score-matrix GET URL for a stored PDB structure (`/api/pdb/<identifier>/score-matrix`).
+
+#### Parameters
+
+##### identifier
+
+`string`
+
+#### Returns
+
+`string`

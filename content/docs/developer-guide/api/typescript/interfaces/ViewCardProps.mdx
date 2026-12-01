@@ -1,0 +1,155 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: ViewCardProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Props accepted by [ViewCard](../variables/ViewCard).
+
+## Example
+
+```tsx
+import { ViewCard, type ViewCardProps } from "@/framework";
+
+const cardConfig: ViewCardProps = {
+  id: "albopictus-overview-map",
+  span: [5, 24],
+  title: "Global Coefficient of Variation Map",
+  description: "Monthly Aedes albopictus prediction uncertainty",
+  footer: "Source: ICV habitat suitability model",
+  children: <div id="albopictus-map-slot" />,
+};
+```
+
+## Properties
+
+### id
+
+> **id**: `string`
+
+Stable DOM and Swapy slot identifier.
+
+***
+
+### span?
+
+> `optional` **span?**: \[`number`, `number`\]
+
+Grid row span followed by grid column span (`[rowSpan, colSpan]`).
+
+#### Default Value
+
+```ts
+[1, 1]
+```
+
+***
+
+### title?
+
+> `optional` **title?**: `string`
+
+Visible card heading.
+
+#### Default Value
+
+```ts
+""
+```
+
+***
+
+### description?
+
+> `optional` **description?**: `string`
+
+Short description displayed below the heading.
+
+#### Default Value
+
+```ts
+""
+```
+
+***
+
+### footer?
+
+> `optional` **footer?**: `string`
+
+Attribution or supporting text displayed below the card content.
+
+#### Default Value
+
+```ts
+""
+```
+
+***
+
+### bgColor?
+
+> `optional` **bgColor?**: `string`
+
+Tailwind background utility applied to the card shell.
+
+#### Default Value
+
+```ts
+"bg-surface-light"
+```
+
+***
+
+### infoMdx?
+
+> `optional` **infoMdx?**: `FC`\<`Record`\<`string`, `unknown`\>\>
+
+Optional MDX-backed explanation component for the card header popover.
+
+***
+
+### glow?
+
+> `optional` **glow?**: `boolean`
+
+Whether to draw the visual attention border around the grid slot.
+
+#### Default Value
+
+```ts
+false
+```
+
+***
+
+### resizable?
+
+> `optional` **resizable?**: `boolean`
+
+Whether the card exposes expand and drag-to-resize controls.
+
+#### Default Value
+
+```ts
+true
+```
+
+***
+
+### minWidth?
+
+> `optional` **minWidth?**: `number`
+
+Optional per-card minimum width threshold in pixels overriding the grid's `minCardWidth` during proportional reflow.
+
+***
+
+### children
+
+> **children**: `ReactNode`
+
+Visualization, table, or documentation content hosted by the card.

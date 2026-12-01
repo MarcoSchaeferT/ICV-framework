@@ -3,7 +3,7 @@
 import csv
 import io
 from pathlib import Path
-from typing import Generator, Optional, Union
+from typing import Generator, Optional, Sequence, Union
 
 # Set to a reasonable 10MB limit per field
 csv.field_size_limit(10485760)
@@ -23,6 +23,15 @@ class ParsedData:
         parsed.sanitized_column_names = ["country", "year", "serotype_count"]
         parsed.file_size = 18432
         ```
+
+    Attributes:
+        db_name: PostgreSQL relation name derived from the CSV filename.
+        column_names: Column names in source order.
+        sanitized_column_names: PostgreSQL-safe names aligned with original CSV headings.
+        file_size: CSV file size in bytes.
+        file_path: Filesystem path to the uploaded or processed CSV file.
+        inferred_types: SQL type decisions inferred from sampled CSV values.
+        column_sql_types: SQL type names aligned with sanitized column names.
     """
     db_name: str
     column_names: list[str]
@@ -49,6 +58,9 @@ async def parseCSVdata(file_path: Path) -> Union[ParsedData, dict]:
     Returns a ``ParsedData`` instance without scanning rows, or a
     ``{"error": ...}`` dictionary if reading or parsing fails. The caller
     checks that error result before creating a table.
+
+    Args:
+        file_path: Filesystem path to the uploaded or processed CSV file.
     """
     filename = file_path.name
     parsedCSVdata = ParsedData()
@@ -76,27 +88,47 @@ async def parseCSVdata(file_path: Path) -> Union[ParsedData, dict]:
         return data
 
 
-def stream_csv_rows(file_path: Path) -> Generator[tuple[dict, int], None, None]:
-    """Yield ``(row, bytes_consumed)`` pairs one at a time without loading the file into memory.
+def stream_csv_records(
+    file_path: Path,
+    expected_columns: Sequence[str],
+    *,
+    progress_interval: int = 256,
+) -> Generator[tuple[list[str], int], None, None]:
+    """Yield ``(ordered_values, bytes_consumed)`` using ``csv.reader`` without per-row dicts.
+
+    Maps CSV header names to positions once and throttles ``rawfile.tell()`` calls
+    so multi-GB COPY uploads avoid millions of dictionary allocations and tell calls.
 
     Args:
         file_path: Path to a UTF-8 (or UTF-8 with BOM) CSV file on disk.
+        expected_columns: Header names defining the output list order per row.
+        progress_interval: Refresh ``bytes_consumed`` every N rows.
 
     Yields:
-        Tuples of ``(row_dict, bytes_consumed)`` where ``bytes_consumed`` is the
-        underlying binary stream offset read so far (used with
-        ``ParsedData.file_size`` for upload progress reporting).
-
-    Raises:
-        OSError: If ``file_path`` cannot be opened or read.
-        csv.Error: If the CSV stream contains malformed fields exceeding the 10 MB limit.
+        Tuples of ``(values, bytes_consumed)`` aligned with ``expected_columns``.
     """
     try:
         with open(file_path, mode="rb") as rawfile:
             csvfile = io.TextIOWrapper(rawfile, encoding="utf-8-sig", newline="")
-            parserObj = csv.DictReader(csvfile)
-            for row in parserObj:
-                yield row, rawfile.tell()
+            reader = csv.reader(csvfile)
+            header = next(reader, None)
+            if header is None:
+                return
+
+            header_index = {name: idx for idx, name in enumerate(header)}
+            col_indices = [header_index.get(col, -1) for col in expected_columns]
+            interval = max(1, int(progress_interval))
+            bytes_read = rawfile.tell()
+
+            for row_idx, raw_row in enumerate(reader):
+                if row_idx % interval == 0:
+                    bytes_read = rawfile.tell()
+                row_len = len(raw_row)
+                values = [
+                    raw_row[idx] if 0 <= idx < row_len else ""
+                    for idx in col_indices
+                ]
+                yield values, bytes_read
     except Exception as e:
         print(f"ERROR streaming CSV file: {e}")
         raise
@@ -113,6 +145,9 @@ def sanitize_names(column_names) -> list[str]:
     Spaces, hyphens, colons, and dots are replaced; leading digits receive
     ``t_``. Identifiers are truncated to PostgreSQL's 63-character limit.
     The function does not resolve collisions between sanitized names.
+
+    Args:
+        column_names: Column names in source order.
     """
     sanitized_column_names: list[str] = []
     for name in column_names:
@@ -138,6 +173,9 @@ def snanitize_date(column_value) -> str:
     Unknown year and month markers become ``0001`` and ``01``. For a slash-
     separated value, only the final segment is kept; missing components are
     filled with the first month or day.
+
+    Args:
+        column_value: Raw date-like CSV field to normalize before ingestion.
     """
     
     sanitized_column_value: str = (

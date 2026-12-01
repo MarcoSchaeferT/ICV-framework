@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useMemo, useState } from "react";
 import { apiRoutes } from "@/app/api_routes";
+import {
+  clearCacheForUrl,
+  clearDataCache,
+  useGetJSONData,
+} from "@/app/hooks/useFetchAndCache";
 import { useUIContext } from "@/components/contexts/UIContext";
 
 /**
@@ -25,30 +30,27 @@ interface Relation {
 /** Returns the development database-relation inspection and deletion utility. */
 export default function ManageDBPage() {
   const { setIsDemoModeDialogOpen, demoMode, configReady } = useUIContext();
-  const [relations, setRelations] = useState<Relation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [deletingName, setDeletingName] = useState<string | null>(null);
 
-  /* ───────── Fetch relations ───────── */
-  const fetchRelations = useCallback(async () => {
-    try {
-      const res = await fetch(apiRoutes.MANAGE_DB);
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(body?.error || `HTTP ${res.status}`);
-      }
-      setRelations(body as Relation[]);
-    } catch (e: any) {
-      setError(e instanceof Error ? e.message : "Failed to fetch relations");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  /* ───────── Fetch relations via shared JSON cache ───────── */
+  const [loading, rawRelations] = useGetJSONData(apiRoutes.MANAGE_DB, true, reloadKey);
 
-  useEffect(() => {
-    void fetchRelations();
-  }, [fetchRelations]);
+  const { relations, error } = useMemo<{ relations: Relation[]; error: string | null }>(() => {
+    if (loading) {
+      return {
+        relations: Array.isArray(rawRelations) ? (rawRelations as unknown as Relation[]) : [],
+        error: null,
+      };
+    }
+    if (rawRelations.error) {
+      return { relations: [], error: rawRelations.error };
+    }
+    if (!Array.isArray(rawRelations)) {
+      return { relations: [], error: "Failed to fetch relations" };
+    }
+    return { relations: rawRelations as unknown as Relation[], error: null };
+  }, [loading, rawRelations]);
 
   /* ───────── Delete handler ───────── */
   const handleDelete = async (name: string) => {
@@ -70,12 +72,11 @@ export default function ManageDBPage() {
       );
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
-      // Refresh the list after successful deletion
-      setLoading(true);
-      setError(null);
-      await fetchRelations();
-    } catch (e: any) {
-      alert(`Delete failed: ${e.message}`);
+      // Evict cached relation lists and any cached queries for the deleted table
+      clearDataCache();
+      setReloadKey((prev) => prev + 1);
+    } catch (e: unknown) {
+      alert(`Delete failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setDeletingName(null);
     }
@@ -100,9 +101,8 @@ export default function ManageDBPage() {
         <div className="mb-4 flex justify-end">
           <button
             onClick={() => {
-              setLoading(true);
-              setError(null);
-              void fetchRelations();
+              clearCacheForUrl(apiRoutes.MANAGE_DB);
+              setReloadKey((prev) => prev + 1);
             }}
             disabled={loading}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow hover:bg-blue-700 transition-colors disabled:opacity-50"

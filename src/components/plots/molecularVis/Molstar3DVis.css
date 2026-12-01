@@ -1,0 +1,12 @@
+/* Keep Mol* completely headless when its built-in UI is toggled off. */
+.molstar-headless .msp-plugin .msp-layout-standard {
+  border: none;
+}
+
+.molstar-headless .msp-plugin .msp-layout-main .msp-layout-static > :not(.msp-viewport):not(.msp-no-webgl),
+.molstar-headless .msp-plugin .msp-viewport .msp-logo,
+.molstar-headless .msp-plugin .msp-overlay-tasks,
+.molstar-headless .msp-plugin .msp-drag-drop-overlay {
+  display: none !important;
+}
+

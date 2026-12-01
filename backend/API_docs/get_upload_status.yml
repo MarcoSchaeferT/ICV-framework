@@ -50,6 +50,6 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               example: "Missing 'id' query parameter"

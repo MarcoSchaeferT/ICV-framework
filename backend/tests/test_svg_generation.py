@@ -232,11 +232,17 @@ class UncertaintyDataSelectionTests(unittest.TestCase):
             "q95": 0.7,
             **{f"sim_{index}": index / 100 for index in range(1, 51)},
         }
-        with patch.object(uncertaintyVis, "fetch_pixel_row", return_value=row):
-            first = uncertaintyVis._fetch_monthly_data(123, {}, "unused_{month}", range(1, 4))
-            second = uncertaintyVis._fetch_monthly_data(123, {}, "unused_{month}", range(1, 4))
+        connection_context = unittest.mock.MagicMock()
+        with (
+            patch.object(uncertaintyVis, "get_db_connection", return_value=connection_context) as get_conn,
+            patch.object(uncertaintyVis, "fetch_pixel_row", return_value=row) as fetch_row,
+        ):
+            first = uncertaintyVis._fetch_monthly_data(123, "unused_{month}", range(1, 4))
+            second = uncertaintyVis._fetch_monthly_data(123, "unused_{month}", range(1, 4))
 
         self.assertEqual(first, second)
+        self.assertEqual(get_conn.call_count, 2)
+        self.assertEqual(fetch_row.call_count, 6)
 
 
 if __name__ == "__main__":

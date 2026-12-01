@@ -21,7 +21,10 @@ from psycopg import sql as psycopg_sql
 import sys, os
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from setFilesToDB.db_utils import get_db_connection_params
+try:
+    from backend.routes.setFilesToDB.db_utils import get_db_connection
+except ImportError:
+    from setFilesToDB.db_utils import get_db_connection
 
 try:
     from backend.routes.processData.svg_utils import (
@@ -46,13 +49,18 @@ AXES_RECT = (0.18, 0.15, 0.75, 0.72)
 _SVG_DIR = Path(__file__).resolve().parent / "results_svg"
 
 
-def fetch_pixel_row(month: int, pixel_id: int, conn_params: dict, dataset_template: str) -> dict | None:
+def fetch_pixel_row(
+    month: int,
+    pixel_id: int,
+    conn: psycopg.Connection,
+    dataset_template: str,
+) -> dict | None:
     """Fetch a single spatial grid-cell row by primary key ``id`` for a given month.
 
     Args:
         month: Calendar month index (1–12) substituted into ``dataset_template``.
         pixel_id: Database row primary key ``id`` for the selected grid cell.
-        conn_params: Keyword arguments passed to ``psycopg.connect``.
+        conn: Active psycopg database connection borrowed from the pool.
         dataset_template: Relation name template containing ``{month}``.
 
     Returns:
@@ -61,19 +69,17 @@ def fetch_pixel_row(month: int, pixel_id: int, conn_params: dict, dataset_templa
     """
     table = dataset_template.format(month=month)
     cols = psycopg_sql.SQL(", ").join(psycopg_sql.Identifier(c) for c in _NEEDED_COLS)
-    query = psycopg_sql.SQL("SELECT {cols} FROM {tbl} WHERE {id} = {val}").format(
+    query = psycopg_sql.SQL("SELECT {cols} FROM {tbl} WHERE {id} = %s").format(
         cols=cols,
         tbl=psycopg_sql.Identifier(table),
         id=psycopg_sql.Identifier("id"),
-        val=psycopg_sql.Literal(pixel_id),
     )
-    with psycopg.connect(**conn_params) as conn:
-        with conn.cursor() as cur:
-            cur.execute(query)
-            if cur.description is None:
-                return None
-            columns = [d[0] for d in cur.description]
-            row = cur.fetchone()
+    with conn.cursor() as cur:
+        cur.execute(query, (pixel_id,))
+        if cur.description is None:
+            return None
+        columns = [d[0] for d in cur.description]
+        row = cur.fetchone()
     return dict(zip(columns, row)) if row else None
 
 
@@ -83,47 +89,64 @@ except ImportError:
     from geo_utils import extract_centroid, format_coord
 
 
-def _fetch_monthly_data(row_id: int, conn_params: dict, dataset_template: str, months_range: range) -> dict[int, dict]:
+def _fetch_monthly_data(
+    row_id: int,
+    dataset_template: str,
+    months_range: range,
+) -> dict[int, dict]:
     """Fetch monthly prediction and deterministic simulation values across ``months_range``.
 
-    Missing monthly tables or missing ``row_id`` entries are logged and skipped
-    so partial seasonal series can still be rendered.
+    Reuses a single pooled database connection across all months in
+    ``months_range``. Missing monthly tables or missing ``row_id`` entries are
+    logged and skipped so partial seasonal series can still be rendered.
 
     Returns:
         Mapping from calendar month integer to a dictionary with ``lon``, ``lat``,
         ``geometry``, ``mean``, ``sd``, ``cv``, ``q05``, ``q95``, and
         deterministic ``groundTruthLabel``.
+
+    Args:
+        row_id: Database row ID of the selected spatial grid cell.
+        dataset_template: Monthly relation-name template containing ``{month}``, for example ``t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim``.
+        months_range: Calendar months to read, normally ``range(1, 13)``.
     """
     data: dict[int, dict] = {}
-    for month in months_range:
-        try:
-            row = fetch_pixel_row(month, row_id, conn_params, dataset_template)
-        except psycopg.errors.UndefinedTable:
-            print(f"  WARNING: Table for month {month} does not exist, skipping.")
-            continue
-        except Exception as e:
-            print(f"  ERROR fetching month {month}: {e}")
-            continue
-        if row is None:
-            print(f"  WARNING: No row with id={row_id} for month {month}, skipping.")
-            continue
+    with get_db_connection() as conn:
+        for month in months_range:
+            try:
+                row = fetch_pixel_row(month, row_id, conn, dataset_template)
+            except psycopg.errors.UndefinedTable:
+                conn.rollback()
+                print(f"  WARNING: Table for month {month} does not exist, skipping.")
+                continue
+            except Exception as e:
+                conn.rollback()
+                print(f"  ERROR fetching month {month}: {e}")
+                continue
+            if row is None:
+                print(f"  WARNING: No row with id={row_id} for month {month}, skipping.")
+                continue
 
-        lat, lon = extract_centroid(row)
-        # Use a stable pseudo-random simulation per cell/month. This keeps UQ
-        # output identical across workers while retaining varied test labels.
-        gt_col = _SIM_COLS[(row_id * 31 + month * 17) % len(_SIM_COLS)]
-        data[month] = {
-            "lon": lon,                      "lat": lat,
-            "geometry": row["geometry"],
-            "mean": float(row["mean"]),      "sd":  float(row["sd"]),
-            "cv":   float(row["cv"]),        "q05": float(row["q05"]),
-            "q95":  float(row["q95"]),       "groundTruthLabel": float(row[gt_col]),
-        }
+            lat, lon = extract_centroid(row)
+            # Use a stable pseudo-random simulation per cell/month. This keeps UQ
+            # output identical across workers while retaining varied test labels.
+            gt_col = _SIM_COLS[(row_id * 31 + month * 17) % len(_SIM_COLS)]
+            data[month] = {
+                "lon": lon,                      "lat": lat,
+                "geometry": row["geometry"],
+                "mean": float(row["mean"]),      "sd":  float(row["sd"]),
+                "cv":   float(row["cv"]),        "q05": float(row["q05"]),
+                "q95":  float(row["q95"]),       "groundTruthLabel": float(row[gt_col]),
+            }
     return data
 
 
 def _json_number(value: float) -> float | None:
-    """Encode nonfinite numeric fields as JSON null."""
+    """Encode nonfinite numeric fields as JSON null.
+
+    Args:
+        value: Database numeric value converted to JSON or ``None`` when nonfinite.
+    """
     number = float(value)
     return number if math.isfinite(number) else None
 
@@ -163,10 +186,13 @@ def build_uncertainty_chart_data(
             "miscalibrationArea": 0.04,
         }
         ```
+
+    Args:
+        row_id: Database row ID of the selected spatial grid cell.
+        dataset_template: Monthly relation-name template containing ``{month}``, for example ``t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim``.
+        months_range: Calendar months to read, normally ``range(1, 13)``.
     """
-    data = _fetch_monthly_data(
-        row_id, get_db_connection_params(), dataset_template, months_range
-    )
+    data = _fetch_monthly_data(row_id, dataset_template, months_range)
     if not data:
         return None
 
@@ -209,7 +235,12 @@ def build_uncertainty_chart_data(
 
 
 def _build_uncertainty_figure(data: dict[int, dict], plot_type: str) -> Figure:
-    """Build one UQ figure from an already fetched monthly data series."""
+    """Build one UQ figure from an already fetched monthly data series.
+
+    Args:
+        data: Monthly uncertainty chart data returned by ``build_uncertainty_chart_data``.
+        plot_type: Requested uncertainty or calibration plot variant.
+    """
     months = sorted(data.keys())
     y_pred = np.array([data[m]["mean"] for m in months])
     y_std = np.array([data[m]["sd"] for m in months])
@@ -262,6 +293,12 @@ def render_uncertainty_svgs(
 
     Raises:
         ValueError: If ``plot_types`` contains an unsupported plot identifier.
+
+    Args:
+        row_id: Database row ID of the selected spatial grid cell.
+        dataset_template: Monthly relation-name template containing ``{month}``, for example ``t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim``.
+        months_range: Calendar months to read, normally ``range(1, 13)``.
+        plot_types: Uncertainty plot variants to render, such as ``uncertainty`` and ``calibration``.
     """
     requested_types = tuple(plot_types)
     invalid_types = set(requested_types) - {"uncertainty", "calibration"}
@@ -270,7 +307,6 @@ def render_uncertainty_svgs(
 
     data = _fetch_monthly_data(
         row_id,
-        get_db_connection_params(),
         dataset_template,
         months_range,
     )
@@ -293,7 +329,16 @@ def create_uncertainty_visualizations(
     months_range=range(1, 13),
     plot_type="both",  # "uncertainty", "calibration", or "both"
 ):
-    """Export uncertainty and/or calibration SVG plots for offline/CLI use."""
+    """Export uncertainty and/or calibration SVG plots for offline/CLI use.
+
+    Args:
+        out_dir: Directory for explicitly requested offline SVG exports.
+        grid_start: First spatial grid-cell row ID in the offline export range.
+        grid_end: Last spatial grid-cell row ID in the offline export range.
+        dataset_template: Monthly relation-name template containing ``{month}``, for example ``t_2024_monthly_mean_{month}_ocsvm_aegypti_predictions_2023_mod_sim``.
+        months_range: Calendar months to read, normally ``range(1, 13)``.
+        plot_type: Requested uncertainty or calibration plot variant.
+    """
 
     out_path = Path(out_dir).resolve() if out_dir else _SVG_DIR
     out_path.mkdir(parents=True, exist_ok=True)

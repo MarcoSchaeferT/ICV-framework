@@ -1,0 +1,32 @@
+# PDB-Upload: Dateianforderungen
+
+## Unterstütztes Format
+
+- Laden Sie UTF-8- oder ASCII-kodierte Protein-Data-Bank-Dateien mit der Dateiendung `.pdb` oder `.ent` hoch.
+- **Sammel-Upload per `.zip`-Archiv**: Sie können auch eine `.zip`-Datei hochladen, in der mehrere `.pdb`- oder `.ent`-Dateien direkt auf oberster Ebene (ohne Unterordner) liegen. Alle enthaltenen PDB-Dateien werden automatisch entpackt und einzeln in PostgreSQL übertragen.
+- Jede Datei wird direkt in PostgreSQL (`pdb_structures.pdb_content` als `TEXT`) abgelegt, wobei das PostgreSQL-TOAST-System größere Koordinatenblöcke transparent komprimiert.
+- Halten Sie den Dateinamen kürzer als 120 Zeichen. Uploads bis 1.000 MB werden unterstützt.
+
+> [!NOTE]
+> Wenn Sie eine Datei mit einem bereits vorhandenen Dateinamen (`filename`) erneut hochladen, wird der bestehende Datenbankeintrag samt extrahierten Metadaten aktualisiert.
+
+## Automatisch extrahierte Metadaten
+
+Beim Import analysiert das Backend jede PDB-Datei automatisch und speichert folgende Felder zusammen mit dem Koordinatentext:
+
+- **Strukturname**: Abgeleitet aus dem Dateinamen ohne Endung (z. B. `peptide_01` aus `peptide_01.pdb`).
+- **Header & Titel**: Extrahiert aus den `HEADER`- und `TITLE`-Einträgen, sofern vorhanden.
+- **1D-Aminosäuresequenz**: Pro Kette aus `SEQRES`-Einträgen extrahiert oder automatisch aus den `ATOM`-Residuen des ersten Modells (`MODEL 1`) rekonstruiert, falls `SEQRES` fehlt.
+- **Ketten-, Residuen- & Atomanzahl**: Gesamtanzahl eindeutiger Residuen sowie der Koordinateneinträge (`ATOM` / `HETATM`) im ersten Modell.
+
+## Beispiel einer minimalen Peptid-Struktur
+
+```pdb
+HEADER    PEPTIDE                                 13-NOV-26   PEP1
+TITLE     EXAMPLE ANTIMICROBIAL PEPTIDE
+ATOM      1  N   GLY A   1       1.204   0.841   0.000  1.00 20.00           N
+ATOM      2  CA  GLY A   1       2.548   1.402   0.000  1.00 20.00           C
+ATOM      3  C   GLY A   1       3.621   0.320   0.000  1.00 20.00           C
+ATOM      4  O   GLY A   1       3.342  -0.875   0.000  1.00 20.00           O
+END
+```

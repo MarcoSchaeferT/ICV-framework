@@ -1,30 +1,23 @@
 "use client";
 
-import { useRef, useEffect } from 'react'
 import {apiRoutes } from "@/app/api_routes";
-import { InterfaceContextProvider } from '@/components/contexts/InterfaceContext';
 import LeafD3MapLayerComponent, {LeafD3MapLayerProps}  from '@/components/plots/maps/LeafD3Map';
 import LeafD3MapGermanyComponent, {LeafD3MapGermanyProps}  from '@/components/plots/maps/LeafD3MapGermanyCovid';
 import CovidStateTable from '@/components/CovidStateTable';
-import SGridPlotCard from '@/components/layout/SwapyGridPlotCard';
+import { ViewPageShell, ViewCard } from '@/components/layout/ViewComposition';
 import { CardPropsClass } from '@/components/layout/CardWrapper';
-import { createSwapy, Swapy } from 'swapy';
 
 // chart imports
 import D3ExampleChartComponent, { ExampleChartProps } from '@/components/plots/templates/plotTemplate';
 import BarchartComponent, {BarchartProps} from '@/components/plots/barchart/barchart';
 import LinechartComponent, {LinechartProps} from '@/components/plots/linechart/linechart';
 import PieChartComponent, {PieChartProps} from '@/components/plots/piechart/piechart';
-import { useUIContext } from '@/components/contexts/UIContext';
 
 
 const isSWAPY = true;
 
 /** Returns the general development sandbox for supported frontend components. */
 export default function Home() {
-
- const UI_contextT = useUIContext();
- const layoutSizes = UI_contextT.layoutDims;
 
   // set up the map props
   let dataSet = "covid_states_dat";
@@ -81,11 +74,10 @@ export default function Home() {
   let d3ExampleProps3 = ExampleChartProps("Example3", apiRoutes.getDatasetsMetadata({ LANGID: "en" }), "exampleVar3");
   let d3ExampleProps4 = ExampleChartProps("Example4", apiRoutes.getDatasetsMetadata({ LANGID: "en" }), "exampleVar4");
   let d3ExampleProps5 = ExampleChartProps("Example5", apiRoutes.getDatasetsMetadata({ LANGID: "en" }), "exampleVar5");
-  let BarchartProps6 = BarchartProps("Example6", "apiRoutes.GET_DATASETS_METADATA", "","", true);
-  let LinechartProps1 = LinechartProps("Linechart1", "A", "exampleVar1");
-  LinechartProps1.isDummyMode = true;
+  let BarchartProps6 = BarchartProps("Example6", true);
+  let LinechartProps1 = LinechartProps("Linechart1", true);
 
-  let PieChartProps1 = PieChartProps("Piechart1", [], "exampleVar1");
+  let PieChartProps1 = PieChartProps("Piechart1", []);
   PieChartProps1.data = [
     { name: "Group A", value: 400 },
     { name: "Group B", value: 300 },
@@ -94,75 +86,49 @@ export default function Home() {
   ];
   PieChartProps1.isDummyMode = false;
 
-  // intitialize data table context
-
-    // set up swapy (client side only)
-    const swapyRef = useRef<Swapy | null>(null)
-    const swapContainerRef = useRef<HTMLDivElement>(null)
-    useEffect(() => {
-      const container =swapContainerRef.current;
-      console.log("container", container)
-      if(isSWAPY && container) {
-        swapyRef.current = createSwapy(container,{
-          animation: 'dynamic', // dynamic or spring or none
-          manualSwap: false,
-          swapMode: 'hover', //'hover' | 'drop';
-          autoScrollOnDrag: true,
-          // dragAxis: 'x',
-          // dragOnHold: true
-        })
-        swapyRef.current?.enable(isSWAPY)
-  
-        return () => {
-          // Destroy the swapy instance on component destroy
-          swapyRef.current?.destroy()
-        }
-      }
-    }, []);
-    
-
-  
   // build the page
   return (
-  <>
-    <main className="flex max-h-fit flex-col items-center justify-between p-4">
-    <InterfaceContextProvider>
-      {/*** START: grid layout ***/}
-      <div ref={swapContainerRef} className={`w-full grid grid-cols-12 md:grid-cols-12 pl-0`} style={{
-              gridTemplateRows: `repeat(auto-fill, minmax(${layoutSizes.rowSpanSize}vh, ${layoutSizes.rowSpanSize}vh))`,
-              gap: `${layoutSizes.gapSize}px`,
-              height: '200vh',
-             
-             paddingRight: `${layoutSizes.gapSize}px`,
-             paddingLeft: `${layoutSizes.gapSize}px`,
-      }}>
-
-        {/*** Grid Cells ***/}
-         <SGridPlotCard rowColSpan={[6,6]} cardProps={CardPropsClass("piechart1","Heading","Sub Heading","Footer")}> <PieChartComponent ChartProps={PieChartProps1} /> 
-        </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[2,2]} cardProps={CardPropsClass("Plot1","","","")}> <D3ExampleChartComponent chartProps={d3ExampleProps4}/> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[2,3]} cardProps={CardPropsClass("Plot1.1","","","")}> <D3ExampleChartComponent chartProps={d3ExampleProps1}/> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[4,5]}  cardProps={CardPropsClass("Map2","Map2","","")}> <LeafD3MapLayerComponent props={mapPropsWorld}/> </SGridPlotCard>
-       <SGridPlotCard rowColSpan={[4,2]}  cardProps={CardPropsClass("Map1","","","")}> <LeafD3MapGermanyComponent props={mapPropsGermany2}/> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[2,3]} cardProps={CardPropsClass("Plot2","","","")}> <D3ExampleChartComponent chartProps={d3ExampleProps2}/> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[2,2]} cardProps={CardPropsClass("Plot3","","","")}> <D3ExampleChartComponent chartProps={d3ExampleProps3}/> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[4,4]}  cardProps={CardPropsClass("Map3","","","")}> <LeafD3MapGermanyComponent props={mapPropsGermany}/> </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[4,8]} cardProps={covidDataStatesPpros}>
-          <CovidStateTable cardProps={covidDataStatesPpros} />
-        </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[2,12]} cardProps={CardPropsClass("Plot4","Heading","Sub Heading","Footer")}> <D3ExampleChartComponent chartProps={d3ExampleProps5}/> </SGridPlotCard>
-
-        
-        <SGridPlotCard rowColSpan={[4,6]} cardProps={CardPropsClass("Plot5","Heading","Sub Heading","Footer")}> <BarchartComponent chartProps={BarchartProps6} /> 
-        </SGridPlotCard>
-        <SGridPlotCard rowColSpan={[4,6]} cardProps={CardPropsClass("linechart1","Heading","Sub Heading","Footer")}> <LinechartComponent chartProps={LinechartProps1} /> 
-        </SGridPlotCard>
-         
-
-      </div>
-    </InterfaceContextProvider>
-    </main>
-    <div/>
-    </>
+    <ViewPageShell
+      viewportHeightVh={200}
+      swapyEnabled={isSWAPY}
+    >
+      {/*** Grid Cells ***/}
+      <ViewCard id="piechart1" span={[6, 12]} title="Heading" description="Sub Heading" footer="Footer">
+        <PieChartComponent chartProps={PieChartProps1} />
+      </ViewCard>
+      <ViewCard id="Plot1" span={[2, 4]}>
+        <D3ExampleChartComponent chartProps={d3ExampleProps4} />
+      </ViewCard>
+      <ViewCard id="Plot1.1" span={[2, 6]}>
+        <D3ExampleChartComponent chartProps={d3ExampleProps1} />
+      </ViewCard>
+      <ViewCard id="Map2" span={[4, 10]} title="Map2">
+        <LeafD3MapLayerComponent props={mapPropsWorld} />
+      </ViewCard>
+      <ViewCard id="Map1" span={[4, 4]}>
+        <LeafD3MapGermanyComponent props={mapPropsGermany2} />
+      </ViewCard>
+      <ViewCard id="Plot2" span={[2, 6]}>
+        <D3ExampleChartComponent chartProps={d3ExampleProps2} />
+      </ViewCard>
+      <ViewCard id="Plot3" span={[2, 4]}>
+        <D3ExampleChartComponent chartProps={d3ExampleProps3} />
+      </ViewCard>
+      <ViewCard id="Map3" span={[4, 8]}>
+        <LeafD3MapGermanyComponent props={mapPropsGermany} />
+      </ViewCard>
+      <ViewCard id="Table1" span={[4, 16]}>
+        <CovidStateTable cardProps={covidDataStatesPpros} />
+      </ViewCard>
+      <ViewCard id="Plot4" span={[2, 24]} title="Heading" description="Sub Heading" footer="Footer">
+        <D3ExampleChartComponent chartProps={d3ExampleProps5} />
+      </ViewCard>
+      <ViewCard id="Plot5" span={[4, 12]} title="Heading" description="Sub Heading" footer="Footer">
+        <BarchartComponent chartProps={BarchartProps6} />
+      </ViewCard>
+      <ViewCard id="linechart1" span={[4, 12]} title="Heading" description="Sub Heading" footer="Footer">
+        <LinechartComponent chartProps={LinechartProps1} />
+      </ViewCard>
+    </ViewPageShell>
   );
 }

@@ -1,0 +1,136 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: DatabaseQueryParams
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+Query fields accepted by `/api/getDataFromDB`.
+
+`filterBy` and `filterValue` retain the backend's legacy quoted-list syntax;
+each value must be paired positionally with a column name. `features` selects
+the bounded row-oriented mode and takes precedence over `feature`.
+
+## Properties
+
+### relationName
+
+> **relationName**: `string`
+
+***
+
+### feature?
+
+> `optional` **feature?**: `string`
+
+***
+
+### features?
+
+> `optional` **features?**: `string`[]
+
+Columns returned together for generic chart views.
+
+***
+
+### limit?
+
+> `optional` **limit?**: `number`
+
+Maximum selected-column rows; `-1` explicitly removes the limit.
+
+***
+
+### filterBy?
+
+> `optional` **filterBy?**: `string`
+
+***
+
+### filterValue?
+
+> `optional` **filterValue?**: `string`
+
+***
+
+### task?
+
+> `optional` **task?**: [`DataQueryTask`](../type-aliases/DataQueryTask)
+
+***
+
+### responseFormat?
+
+> `optional` **responseFormat?**: `"map-grid-v2"`
+
+***
+
+### part?
+
+> `optional` **part?**: `"geometry"` \| `"values"` \| `"full"`
+
+Binary grid slice requested when `responseFormat=map-grid-v2`.
+
+***
+
+### groupBy?
+
+> `optional` **groupBy?**: `string`
+
+Secondary grouping column required by `task=getGroupedCount`.
+
+***
+
+### startDate?
+
+> `optional` **startDate?**: `string`
+
+Inclusive date range start in `YYYY-MM-DD` form.
+
+***
+
+### endDate?
+
+> `optional` **endDate?**: `string`
+
+Inclusive date range end in `YYYY-MM-DD` form.
+
+***
+
+### targetDate?
+
+> `optional` **targetDate?**: `string`
+
+Snapshot date in `YYYY-MM-DD` form.
+
+***
+
+### aggregation\_level?
+
+> `optional` **aggregation\_level?**: `number`
+
+***
+
+### aggregateByLocation?
+
+> `optional` **aggregateByLocation?**: `boolean`
+
+Aggregate single-feature rows by `(latitude, longitude)` in SQL when supported.
+
+***
+
+### includeGeometry?
+
+> `optional` **includeGeometry?**: `boolean`
+
+Include `geometry` in single-feature point queries (`false` omits redundant WKT when `latitude`/`longitude` exist).
+
+***
+
+### orderById?
+
+> `optional` **orderById?**: `boolean`
+
+Sort single-feature queries by `id` (`false` skips the sort on unordered point queries).

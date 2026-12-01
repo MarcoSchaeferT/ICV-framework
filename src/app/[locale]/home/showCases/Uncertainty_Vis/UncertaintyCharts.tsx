@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import {
   Area,
   CartesianGrid,
@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { useLocale, useTranslations } from "next-intl";
 import { apiRoutes } from "@/app/api_routes";
+import { useGetJSONData } from "@/app/hooks/useFetchAndCache";
 import { useInterfaceContext } from "@/components/contexts/InterfaceContext";
 import { useLoadingTask, LoadingSpinnerAnimation } from "@/components/plots/maps/utils/loadingSpinner";
 
@@ -46,53 +47,39 @@ type ChartContext = { url: string; state: RequestState | null };
 
 const UncertaintyChartContext = createContext<ChartContext | null>(null);
 
-/** Fetch both uncertainty plots once per selected cell. */
+/** Fetch both uncertainty plots once per selected cell via the shared JSON cache. */
 export function UncertaintyDataProvider({ children }: { children: React.ReactNode }) {
   const { dbRowID_of_selectedGridcellID: cellID } = useInterfaceContext();
   const url = cellID >= 0
     ? apiRoutes.getCellChartData({ chart: "uncertainty", cellID })
     : "";
-  const [state, setState] = useState<RequestState | null>(null);
+  const [isLoading, rawData] = useGetJSONData(url);
 
-  useEffect(() => {
-    if (!url) return;
-    const controller = new AbortController();
-    // Clear the previous cell while its replacement is fetched.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState({ url, loading: true });
-    (async () => {
-      try {
-        const response = await fetch(url, { signal: controller.signal });
-        if (response.status === 404) {
-          setState({ url, loading: false, error: "not-found" });
-          return;
-        }
-        const body: any = await response.json().catch(() => null);
-        if (!response.ok) {
-          const errMsg = body?.error || `HTTP ${response.status}`;
-          throw new Error(errMsg);
-        }
-        const data = body as UncertaintyData;
-        if (data.version !== "uncertainty-v1" ||
-          !Array.isArray(data.temporal) || !Array.isArray(data.calibration)) {
-          throw new Error("Invalid uncertainty chart response");
-        }
-        if (!controller.signal.aborted) setState({ url, loading: false, data });
-      } catch (err: any) {
-        if (!controller.signal.aborted) {
-          setState({
-            url,
-            loading: false,
-            error: err instanceof Error ? err.message : "failed",
-          });
-        }
-      }
-    })();
-    return () => controller.abort();
-  }, [url]);
+  const state = useMemo<RequestState | null>(() => {
+    if (!url) return null;
+    if (isLoading) return { url, loading: true };
+    if (rawData.error) {
+      return {
+        url,
+        loading: false,
+        error: rawData.httpStatus === 404 ? "not-found" : rawData.error,
+      };
+    }
+    const candidate = rawData as unknown as Partial<UncertaintyData>;
+    if (
+      candidate.version !== "uncertainty-v1" ||
+      !Array.isArray(candidate.temporal) ||
+      !Array.isArray(candidate.calibration)
+    ) {
+      return { url, loading: false, error: "Invalid uncertainty chart response" };
+    }
+    return { url, loading: false, data: candidate as UncertaintyData };
+  }, [url, isLoading, rawData]);
+
+  const contextValue = useMemo<ChartContext>(() => ({ url, state }), [url, state]);
 
   return (
-    <UncertaintyChartContext.Provider value={{ url, state }}>
+    <UncertaintyChartContext.Provider value={contextValue}>
       {children}
     </UncertaintyChartContext.Provider>
   );

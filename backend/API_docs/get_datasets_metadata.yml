@@ -6,7 +6,7 @@ description: >-
   the database lookup; if the query fails or returns no rows, the endpoint
   falls back to the language-specific CSV metadata file. The successful and
   fallback responses are JSON-encoded strings returned by Flask as text/html.
-  If both sources fail, the HTTP 200 payload contains an ERROR key.
+  If both sources fail, the HTTP 200 payload contains an `error` key.
 parameters:
   - name: relationName
     in: query
@@ -25,7 +25,7 @@ parameters:
       example: "en"
 responses:
   200:
-    description: JSON-encoded metadata string, or a JSON-encoded object with ERROR if both sources fail.
+    description: JSON-encoded metadata string, or a JSON-encoded object with `error` if both sources fail.
     content:
       text/html:
         schema:
@@ -40,6 +40,6 @@ responses:
         schema:
           type: object
           properties:
-            ERROR:
+            error:
               type: string
               example: "Invalid lang 'fr'. Use 'en' or 'de'."

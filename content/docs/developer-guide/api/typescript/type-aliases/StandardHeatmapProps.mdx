@@ -1,0 +1,50 @@
+---
+description: Generated reference for the public ICV TypeScript API.
+title: StandardHeatmapProps
+---
+
+[**ICV TypeScript API**](..)
+
+***
+
+> **StandardHeatmapProps** = (`chartName`, `isDummyMode`, `isLinked`, `data?`, `colorScheme`) => `StandardHeatmapProps`
+
+Creates a standard D3 heatmap configuration object.
+
+## Parameters
+
+### chartName
+
+`string`
+
+Stable chart/container identifier.
+
+### isDummyMode?
+
+`boolean` = `false`
+
+Renders built-in demonstration matrix cells when `true`.
+
+### isLinked?
+
+`boolean` = `true`
+
+Enables cross-view selection highlights and cell click/hover callbacks.
+
+### data?
+
+[`HeatmapDatum`](../interfaces/HeatmapDatum)[]
+
+Optional externally prepared 2D matrix cells (`HeatmapDatum[]`).
+
+### colorScheme?
+
+`"interpolateInferno"` \| `"interpolateBlues"` \| `"interpolateCividis"` \| `"interpolateGreens"` \| `"interpolateMagma"` \| `"interpolateRdBu"` \| `"interpolateTurbo"` \| `"interpolateViridis"` \| `"interpolateYlOrRd"` \| `"interpolateBrBG"` \| `"interpolateBuGn"` \| `"interpolateBuPu"` \| `"interpolateCool"` \| `"interpolateCubehelixDefault"` \| `"interpolateGnBu"` \| `"interpolateGreys"` \| `"interpolateOrRd"` \| `"interpolateOranges"` \| `"interpolatePRGn"` \| `"interpolatePiYG"` \| `"interpolatePlasma"` \| `"interpolatePuBu"` \| `"interpolatePuBuGn"` \| `"interpolatePuOr"` \| `"interpolatePuRd"` \| `"interpolatePurples"` \| `"interpolateRainbow"` \| `"interpolateRdGy"` \| `"interpolateRdPu"` \| `"interpolateRdYlBu"` \| `"interpolateRdYlGn"` \| `"interpolateReds"` \| `"interpolateSinebow"` \| `"interpolateSpectral"` \| `"interpolateWarm"` \| `"interpolateYlGn"` \| `"interpolateYlGnBu"` \| `"interpolateYlOrBr"` = `"interpolateMagma"`
+
+D3 sequential or diverging color scale key.
+
+## Returns
+
+`StandardHeatmapProps`
+
+Standard heatmap props object ready for [Heatmap](../functions/Heatmap).

@@ -288,8 +288,17 @@
         "openCardInfo": "Open information about {title}",
         "closeCardInfo": "Close information panel",
         "panelTitle": "About {title}",
-        "headingInteractions": "How to use it",
         "headingComponentInfo": "What this shows"
+    },
+    "component_cardLayout": {
+        "expandPanel": "Expand panel",
+        "restorePanel": "Restore panel size",
+        "resetPanelSize": "Reset custom size",
+        "resizePanelHandle": "Resize panel (drag or use arrow keys; Escape resets)",
+        "resizeValueText": "{cols} of {maxCols} columns, {rows} rows",
+        "resizeTooltipTitle": "Resize panel",
+        "resizeTooltipMouse": "Mouse: Drag corner · Double-click to reset",
+        "resizeTooltipKeyboard": "Keyboard: Arrow keys · Esc / Home to reset"
     },
     "component_scrollToButton": {
         "buttontext": "Back to Top"
@@ -297,6 +306,8 @@
     "component_D3MapLayerComponent": {
         "showMapControls": "Show map controls",
         "hideMapControls": "Hide map controls",
+        "collapsePanel": "Collapse control",
+        "expandPanel": "Expand control",
         "longitude": "Longitude",
         "latitude": "Latitude",
         "data_set": "Data Set",
@@ -404,17 +415,6 @@
                 "heading": "Training Data View",
                 "content": ""
             }
-        },
-        "linechart": {
-            "dropdown": {
-                "country_average": "country average",
-                "grid_cell": "grid cell"
-            }
-        }
-    },
-    "component_linechart": {
-        "dropdown": {
-            "select_filter": "chart mode"
         }
     },
     "component_dataTable": {
@@ -423,7 +423,8 @@
         "page": "Page",
         "button_previous": "previous",
         "button_next": "next",
-        "dropdown": "Items"
+        "dropdown": "Items",
+        "truncated": "Showing first {count} rows"
     },
     "component_mainInfo": {
         "additionalInfo": "Where guidance is available, click the info icon in the top-right corner of a visualization card to learn what it shows and how to use it.",
@@ -477,5 +478,80 @@
         "saveError": "Error saving metadata.",
         "loading": "Loading columns…",
         "noColumns": "This dataset has no columns."
+    },
+    "component_Molstar3DVis": {
+        "showMolstarUI": "Show Mol* UI controls",
+        "hideMolstarUI": "Hide Mol* UI controls",
+        "loadingViewer": "Loading 3D viewer…",
+        "viewerAriaLabel": "3D protein structure viewer",
+        "resetOverviewCamera": "Reset 3D camera to overview",
+        "zoomInOverview": "Zoom in overview",
+        "zoomOutOverview": "Zoom out overview"
+    },
+    "component_map": {
+        "loadingMap": "Loading map…"
+    },
+    "page_upload_pdb": {
+        "heading": "Upload PDB Structure Files",
+        "dropZone": "Drag 'n' drop .pdb, .ent, or flat .zip files here, or click to select files",
+        "dropZoneIsDragActive": "Drop the PDB or ZIP files here...",
+        "ButtonUpload": "Upload PDB / ZIP Files",
+        "openMolVis": "Open 3D Molecular View",
+        "feedback": {
+            "success": "PDB files uploaded and stored in PostgreSQL!",
+            "error": "Error uploading PDB files.",
+            "progressText": "uploading...",
+            "progressButton": "Uploading...",
+            "progressWorkingOn": "Working on",
+            "progressProcessed": "processed",
+            "progressDBIntegration": "parsing & PostgreSQL storage...",
+            "progressStatusUnavailable": "The upload status could not be retrieved after several attempts. Processing may still be running on the server.",
+            "invalidExtension": "Only .pdb, .ent, and .zip files are supported.",
+            "fileTooLarge": "exceeds the 1000 MB size limit.",
+            "fileNameTooLong": "filename is too long (limit: 120 characters).",
+            "alreadyExistsBadge": "Already in DB",
+            "overwritePrompt": "The following PDB files already exist in PostgreSQL and will be overwritten:",
+            "confirmOverwrite": "Overwrite & upload",
+            "uploadNewOnly": "Upload new only",
+            "cancelOverwrite": "Cancel",
+            "statusStored": "stored",
+            "statusUpdated": "updated (overwritten)",
+            "statusExtracted": "extracted & stored",
+            "statusExtractedWithUpdates": "extracted ({count} updated)",
+            "updatedFilesHeading": "Updated / overwritten PDB files ({count}):"
+        },
+        "scoreMatrix": {
+            "heading": "Upload Score Matrix CSV Files",
+            "dropZone": "Drag 'n' drop .csv or flat .zip files with score matrices here, or click to select files",
+            "dropZoneIsDragActive": "Drop the CSV or ZIP files here...",
+            "ButtonUpload": "Upload Score Matrix CSV / ZIP",
+            "uploadPdbFirstHint": "Upload PDB structures first. Each CSV filename must match an existing PDB filename except for the extension.",
+            "invalidExtension": "Only .csv and .zip files are supported.",
+            "matchedPdbBadge": "PDB matched",
+            "noMatchingPdbBadge": "No matching PDB",
+            "matrixExistsBadge": "Matrix exists",
+            "unmatchedBlockedPrompt": "No matching PDB structure was found in PostgreSQL for the following CSV files. Upload the PDB files first or remove them from the queue:",
+            "removeUnmatched": "Remove unmatched CSV files",
+            "overwritePrompt": "The following PDB structures already have a stored score matrix that will be overwritten:",
+            "updatedFilesHeading": "Updated / overwritten score matrices ({count}):",
+            "skippedUnmatchedHeading": "Skipped unmatched CSV files from ZIP ({count}):",
+            "success": "Score matrices uploaded and stored in PostgreSQL!",
+            "error": "Error uploading score matrices."
+        }
+    },
+    "page_molVis": {
+        "selectDatasetLabel": "PDB Structure Dataset",
+        "selectPlaceholder": "Select a PDB structure…",
+        "uploadedStructuresGroup": "PostgreSQL PDB Structures",
+        "demoStructuresGroup": "External Demo Structures",
+        "refreshStructures": "Refresh PDB list",
+        "uploadMorePdb": "Upload PDB / ZIP files",
+        "titleLabel": "Title",
+        "chainsLabel": "Chains",
+        "atomsLabel": "Atoms",
+        "sequenceLabel": "Sequence (1D)",
+        "hoveredResiduesLabel": "Hovered Residues",
+        "selectedResiduesLabel": "Selected Residues",
+        "none": "None"
     }
 }

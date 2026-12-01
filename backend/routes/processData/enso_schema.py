@@ -43,6 +43,13 @@ class EnsoSuitabilityColumn:
 
     Example:
         EnsoSuitabilityColumn(kind="forecast", month=8, year=2026)
+
+    Attributes:
+        kind: Recognized ENSO column role or statistic kind.
+        month: One-based calendar month number from 1 through 12.
+        year: Forecast or reference calendar year.
+        reference_start_year: First year of the reference-period baseline, when encoded in the column.
+        reference_end_year: Last year of the reference-period baseline, when encoded in the column.
     """
     kind: EnsoSuitabilityColumnKind
     month: int
@@ -57,6 +64,12 @@ class EnsoClimateColumn:
 
     Example:
         EnsoClimateColumn(kind="reference_mean", variable="t2m", month=8)
+
+    Attributes:
+        kind: Recognized ENSO column role or statistic kind.
+        variable: ENSO climate variable represented by the column.
+        month: One-based calendar month number from 1 through 12.
+        year: Forecast or reference calendar year.
     """
     kind: EnsoClimateColumnKind
     variable: EnsoClimateVariable
@@ -64,16 +77,28 @@ class EnsoClimateColumn:
     year: int | None = None
 
 
+_NORMALIZE_SEP_RE = re.compile(r"[:\s-]+")
+_MULTI_UNDERSCORE_RE = re.compile(r"_+")
+
+
 def normalize_enso_column_name(column_name: str) -> str:
-    """Normalize raw CSV and sanitized database names for schema matching."""
-    normalized = re.sub(r"[:\s-]+", "_", column_name.strip().lower())
-    return re.sub(r"_+", "_", normalized)
+    """Normalize raw CSV and sanitized database names for schema matching.
+
+    Args:
+        column_name: Column name in the selected relation or recognized ENSO schema.
+    """
+    normalized = _NORMALIZE_SEP_RE.sub("_", column_name.strip().lower())
+    return _MULTI_UNDERSCORE_RE.sub("_", normalized)
 
 
 def parse_enso_suitability_column(
     column_name: str,
 ) -> EnsoSuitabilityColumn | None:
-    """Parse one exact rolling suitability column."""
+    """Parse one exact rolling suitability column.
+
+    Args:
+        column_name: Column name in the selected relation or recognized ENSO schema.
+    """
     normalized = normalize_enso_column_name(column_name)
     forecast_match = _FORECAST_COLUMN_RE.fullmatch(normalized)
     if forecast_match:
@@ -97,18 +122,30 @@ def parse_enso_suitability_column(
 def enso_suitability_column_kind(
     column_name: str,
 ) -> EnsoSuitabilityColumnKind | None:
-    """Return the ENSO suitability role of an exact schema column, if any."""
+    """Return the ENSO suitability role of an exact schema column, if any.
+
+    Args:
+        column_name: Column name in the selected relation or recognized ENSO schema.
+    """
     parsed = parse_enso_suitability_column(column_name)
     return parsed.kind if parsed else None
 
 
 def is_enso_suitability_column(column_name: str) -> bool:
-    """Return whether a column belongs to the ENSO suitability schema."""
+    """Return whether a column belongs to the ENSO suitability schema.
+
+    Args:
+        column_name: Column name in the selected relation or recognized ENSO schema.
+    """
     return parse_enso_suitability_column(column_name) is not None
 
 
 def parse_enso_climate_column(column_name: str) -> EnsoClimateColumn | None:
-    """Parse one exact ERA5 reference or SEAS5 climate forecast column."""
+    """Parse one exact ERA5 reference or SEAS5 climate forecast column.
+
+    Args:
+        column_name: Column name in the selected relation or recognized ENSO schema.
+    """
     normalized = normalize_enso_column_name(column_name)
     reference_match = _CLIMATE_REFERENCE_COLUMN_RE.fullmatch(normalized)
     if reference_match:
@@ -131,7 +168,11 @@ def parse_enso_climate_column(column_name: str) -> EnsoClimateColumn | None:
 
 
 def is_enso_numeric_column(column_name: str) -> bool:
-    """Return whether an exact ENSO schema column must be stored as a float."""
+    """Return whether an exact ENSO schema column must be stored as a float.
+
+    Args:
+        column_name: Column name in the selected relation or recognized ENSO schema.
+    """
     return (
         parse_enso_suitability_column(column_name) is not None
         or parse_enso_climate_column(column_name) is not None
@@ -171,7 +212,12 @@ _CLIMATE_UNITS = {
 
 
 def enso_column_metadata(column_name: str, lang: str) -> dict | None:
-    """Build localized metadata for one exact ENSO schema column."""
+    """Build localized metadata for one exact ENSO schema column.
+
+    Args:
+        column_name: Column name in the selected relation or recognized ENSO schema.
+        lang: Metadata language code ``en`` or ``de``.
+    """
     language = lang if lang in _MONTH_NAMES else "en"
     suitability = parse_enso_suitability_column(column_name)
     if suitability:
@@ -182,7 +228,7 @@ def enso_column_metadata(column_name: str, lang: str) -> dict | None:
                 if language == "en"
                 else f"Vorhergesagte Habitateignung ({month} {suitability.year})"
             )
-            availability = 1
+            availability = True
         else:
             period = (
                 f"{suitability.reference_start_year}–"
@@ -196,14 +242,14 @@ def enso_column_metadata(column_name: str, lang: str) -> dict | None:
                     else f"Standardabweichung der Referenz-Habitateignung "
                     f"({month} {period})"
                 )
-                availability = 0
+                availability = False
             else:
                 description = (
                     f"Reference habitat suitability ({month} {period})"
                     if language == "en"
                     else f"Referenz-Habitateignung ({month} {period})"
                 )
-                availability = 1
+                availability = True
         return {
             "datatype": "float",
             "dimension": "%",
@@ -239,5 +285,5 @@ def enso_column_metadata(column_name: str, lang: str) -> dict | None:
         "dimension": _CLIMATE_UNITS[climate.variable],
         "description": description,
         # Climate columns are used by the combined SVG, not as selectable maps.
-        "availability": 0,
+        "availability": False,
     }
