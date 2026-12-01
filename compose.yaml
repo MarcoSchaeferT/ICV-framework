@@ -22,8 +22,8 @@ services:
       - "127.0.0.1:5333:5333"
     environment:
       POSTGRES_DB: icv-database
-      POSTGRES_USER: ${DATABASE_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD_SECRET}
+      POSTGRES_USER: ${DATABASE_USER:-icv_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD_SECRET:-icv_password}
     volumes:
       - db-data:/var/lib/postgresql/data
     networks:
@@ -46,7 +46,7 @@ services:
       - "--readonly"
       - "--lock-session"
     environment:
-      PGWEB_DATABASE_URL: "postgresql://${DATABASE_USER}:${DB_PASSWORD_SECRET}@icv-database:5333/icv-database?sslmode=disable"
+      PGWEB_DATABASE_URL: "postgresql://${DATABASE_USER:-icv_user}:${DB_PASSWORD_SECRET:-icv_password}@icv-database:5333/icv-database?sslmode=disable"
     ports:
       - "127.0.0.1:8081:8081"
     networks:
@@ -76,12 +76,12 @@ services:
       - icv-backend
     environment:
       IS_DOCKER: "true"
-      DEMO_MODE: ${DEMO_MODE}
-      SHOW_DISCLAIMER: ${SHOW_DISCLAIMER}
-      SHOW_COV: ${SHOW_COV}
-      SHOW_MOLVIS: ${SHOW_MOLVIS}
-      SHOW_LEGAL_TEXTS: ${SHOW_LEGAL_TEXTS}
-      SHOW_LAYOUT_TEMPLATES: ${SHOW_LAYOUT_TEMPLATES}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      SHOW_DISCLAIMER: ${SHOW_DISCLAIMER:-false}
+      SHOW_COV: ${SHOW_COV:-true}
+      SHOW_MOLVIS: ${SHOW_MOLVIS:-false}
+      SHOW_LEGAL_TEXTS: ${SHOW_LEGAL_TEXTS:-false}
+      SHOW_LAYOUT_TEMPLATES: ${SHOW_LAYOUT_TEMPLATES:-true}
       IS_ANALYTICS: ${IS_ANALYTICS:-${isAnalytics:-false}}
       PLAUSIBLE_SCRIPT_URL: ${PLAUSIBLE_SCRIPT_URL:-}
     build:
@@ -110,7 +110,7 @@ services:
       - icv-database
       - icv-redis
     environment:
-      DATABASE_URL: "postgresql://${DATABASE_USER}:${DB_PASSWORD_SECRET}@icv-database:5333/icv-database"
+      DATABASE_URL: "postgresql://${DATABASE_USER:-icv_user}:${DB_PASSWORD_SECRET:-icv_password}@icv-database:5333/icv-database"
       # Shared state for upload progress/errors across Gunicorn workers
       REDIS_URL: "redis://icv-redis:6379/0"
       IS_DOCKER: "true"
